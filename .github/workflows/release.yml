@@ -196,4 +196,4 @@ jobs:
             ls -laR release artifacts 2>/dev/null || true
             exit 1
           fi
-          npx electron-builder publish --policy always "${args[@]}"
+          npx softprops/action-gh-release --policy always "${args[@]}"
