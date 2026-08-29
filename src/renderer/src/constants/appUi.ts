@@ -18,9 +18,11 @@ export {
   overridesFromColorEnabled,
   overridesFromFullPalette,
   parseReaderPaletteColorEnabledOverrides,
+  parseReaderPaletteColorEnabledOverridesFromPersisted,
   parseReaderPaletteOverrides,
   READER_SURFACE_KEYS,
   READER_SURFACE_LABELS,
+  READER_SURFACE_PRESET_CARD_SWATCH_KEYS,
   READER_SURFACE_OPTIONAL_COLOR_KEYS,
   READER_SURFACE_TABLE_ROWS,
   resolveEffectiveReaderPalette,
@@ -63,7 +65,7 @@ export const FULLSCREEN_RIGHT_SCROLLBAR_GUTTER_PX = 20;
 
 /**
  * 侧栏文件列表等 Teleport 到 `body` 的浮层根节点应带对应 `data-*` 属性，
- * 全屏浮动侧栏的 `mouseleave`、`.layout` 按下收起、空白区滚轮等逻辑据此白名单识别。
+ * 全屏 / 极简浮动侧栏的 `mouseleave`、`.layout` 按下收起、空白区滚轮等逻辑据此白名单识别。
  */
 export const FULLSCREEN_SIDEBAR_FLOAT_SELECTOR =
   "[data-fullscreen-sidebar-float]";
@@ -106,6 +108,8 @@ export const skipSettingsPersistenceSessionKey = "colorTxt.skipSettingsPersisten
  */
 export const defaultReaderTheme = "vs";
 export const defaultShowSidebar = true;
+/** 极简视图：顶/侧/底栏默认隐藏，阅读区撑满窗口 */
+export const defaultIsMinimalistView = false;
 export const defaultMonacoCustomHighlight = true;
 /**
  * 为 true 且开启「内容上色」时，Monarch 成对引号/括号可跨行（includeLF: false）。
@@ -189,8 +193,8 @@ export const minChapterMinCharCount = 0;
 export const maxChapterMinCharCount = 100000;
 export const defaultReaderFontSize = 24;
 export const defaultReaderLineHeightMultiple = 1.5;
-/** 每个物理行（model line）结束后的额外间距（px）；0 关闭 */
-export const defaultLineSpacingPx = 0;
+/** 段间距：每个物理行（model line）结束后的额外间距（px）；0 关闭 */
+export const defaultLineSpacingPx = 10;
 export const minLineSpacingPx = 0;
 export const maxLineSpacingPx = 100;
 export const lineSpacingPxStep = 1;
@@ -296,7 +300,7 @@ export const defaultFullscreenShowSystemTime = true;
  * 实际应用值会按阅读窗格宽度压缩，保证正文宿主不少于
  * {@link minReaderBodyWidthWithHorizontalInsetPx}。
  */
-export const defaultReaderHorizontalInsetPx = 0;
+export const defaultReaderHorizontalInsetPx = 10;
 export const minReaderHorizontalInsetPx = 0;
 export const maxReaderHorizontalInsetPx = 160;
 export const readerHorizontalInsetPxStep = 1;

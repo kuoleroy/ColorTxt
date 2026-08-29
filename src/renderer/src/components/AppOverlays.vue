@@ -37,6 +37,7 @@ import ShortcutPanel from "./ShortcutPanel.vue";
 import type { ShortcutBindingMap } from "../services/shortcutRegistry";
 import type { ReaderSurfacePalette } from "../constants/appUi";
 import type { ReaderSurfaceColorEnabled } from "../constants/readerPalette";
+import type { ReaderPalettePreset } from "../constants/readerPalettePresets";
 import { readerEbookConvertingHintText, readerBookPackUnpackingHintText } from "../constants/appUi";
 import LoadingDotsBounce from "./LoadingDotsBounce.vue";
 
@@ -102,8 +103,8 @@ const props = defineProps<{
   currentTheme: string;
   readerSurfaceLight: ReaderSurfacePalette;
   readerSurfaceDark: ReaderSurfacePalette;
-  readerPaletteColorEnabledLight: ReaderSurfaceColorEnabled;
-  readerPaletteColorEnabledDark: ReaderSurfaceColorEnabled;
+  readerPaletteColorEnabled: ReaderSurfaceColorEnabled;
+  readerPaletteUserPresets: ReaderPalettePreset[];
   monacoFontFamily: string;
   highlightColorsLight: string[];
   highlightColorsDark: string[];
@@ -141,6 +142,7 @@ const emit = defineEmits<{
   confirmRemoveActiveBookmark: [];
   applyShortcutBindings: [payload: ShortcutBindingMap];
   applyColorScheme: [payload: ColorSchemeApplyPayload];
+  changeTheme: [theme: string];
   applyReplaceRuleFormat: [rules: ReplaceRule[]];
   openReadingData: [];
   clearReadingDataPaths: [paths: string[]];
@@ -356,14 +358,15 @@ const busyOverlayText = computed(() => {
     :current-theme="currentTheme"
     :reader-surface-light="readerSurfaceLight"
     :reader-surface-dark="readerSurfaceDark"
-    :reader-palette-color-enabled-light="readerPaletteColorEnabledLight"
-    :reader-palette-color-enabled-dark="readerPaletteColorEnabledDark"
+    :reader-palette-color-enabled="readerPaletteColorEnabled"
+    :reader-palette-user-presets="readerPaletteUserPresets"
     :monaco-font-family="monacoFontFamily"
     :highlight-colors-light="highlightColorsLight"
     :highlight-colors-dark="highlightColorsDark"
     :lineation-colors-light="lineationColorsLight"
     :lineation-colors-dark="lineationColorsDark"
     @apply="emit('applyColorScheme', $event)"
+    @change-theme="emit('changeTheme', $event)"
   />
 
   <AppModal

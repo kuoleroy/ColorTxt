@@ -66,7 +66,6 @@ import { useAppFullscreenReaderLayout } from "../../composables/useAppFullscreen
 import { useAppTimedScroll } from "../../composables/useAppTimedScroll";
 import { useAppVoiceRead } from "../../composables/useAppVoiceRead";
 import { useReaderClickModeAltHold } from "../../composables/useReaderClickModeAltHold";
-import { hasEscBeforeModalLayers } from "../../utils/modalStack";
 import { applyTextDisplayConverts } from "../../services/textConvertApply";
 import { applyAppShellTheme, type AppShellTheme } from "../../utils/appShellThemeSync";
 import { appConfirm, appLog } from "../../services/appDialog";
@@ -377,8 +376,12 @@ const chrome = useAppReaderChrome({
 });
 const {
   isFullscreenView,
+  isMinimalistView,
+  chromeAutoHide,
+  toggleMinimalistView,
   showFullscreenTip,
   fullscreenTipFading,
+  fullscreenTipText,
   showFullscreenHeader,
   fullscreenHeaderOverlayRef,
   showFullscreenFooter,
@@ -397,11 +400,15 @@ const {
   onFullscreenFooterMouseLeave,
   dismissFullscreenPanelsOnLayoutPointerDown,
   dismissFullscreenChromeForNativeExit,
+  handleReaderChromeEscape,
+  revealFullscreenSidebar,
   fullscreenCursorHidden,
   bumpFullscreenCursorIdle,
   recordFullscreenPointer,
   sidebarWidth: chromeSidebarWidth,
 } = chrome;
+
+isMinimalistView.value = findBookSettings.isMinimalistView.value;
 
 const readerPaneWrapRef = useTemplateRef<HTMLElement>("readerPaneWrapRef");
 const {
@@ -515,7 +522,7 @@ onBeforeUnmount(() => {
 });
 
 const sidebarShellVisible = computed(() =>
-  !isFullscreenView.value ? showSidebar.value : showFullscreenSidebar.value,
+  !chromeAutoHide.value ? showSidebar.value : showFullscreenSidebar.value,
 );
 
 const chapterNavUiVisible = computed(
@@ -528,7 +535,7 @@ const chapterNavUiVisible = computed(
 const chapterNavVisible = computed(
   () =>
     chapterNavUiVisible.value &&
-    (!isFullscreenView.value || showFullscreenFooter.value),
+    (!chromeAutoHide.value || showFullscreenFooter.value),
 );
 
 function setFullscreenHeaderOverlayEl(
@@ -561,7 +568,7 @@ function onLayoutMouseDown(ev: MouseEvent) {
   const raw = ev.target;
   const footer = fullscreenFooterOverlayRef.value;
   if (
-    isFullscreenView.value &&
+    chromeAutoHide.value &&
     raw instanceof Node &&
     footer &&
     (footer === raw || footer.contains(raw))
@@ -844,7 +851,7 @@ function pulseChapterListCenter() {
 }
 
 watch(showFullscreenSidebar, (visible) => {
-  if (visible && isFullscreenView.value) {
+  if (visible && chromeAutoHide.value) {
     pulseChapterListCenter();
   }
 });
@@ -874,7 +881,7 @@ function onWindowMouseMove(ev: MouseEvent) {
   updateFullscreenHeaderHover(ev);
   updateFullscreenFooterHover(ev);
   updateFullscreenSidebarHover(ev);
-  if (isFullscreenView.value) {
+  if (chromeAutoHide.value) {
     recordFullscreenPointer(ev);
     bumpFullscreenCursorIdle();
   }
@@ -1096,6 +1103,7 @@ const { shortcutBindings } = useFindBookReaderShortcuts({
   jumpToPrevChapter: jumpToPrevChapterWithShortcut,
   jumpToNextChapter: jumpToNextChapterWithShortcut,
   toggleSidebar: () => onToggleSidebar(),
+  toggleMinimalistView: () => onToggleMinimalist(),
   toggleFullscreen: () => void toggleFullscreen(),
   isVoiceReadScrollLocked,
   isVoiceReadBlocksFind,
@@ -1119,6 +1127,15 @@ const colorSchemeShortcutLabel = computed(() =>
 );
 const findShortcutLabel = computed(() =>
   acceleratorToDisplayText(shortcutBindings.value.toggleFind, isMacPlatform),
+);
+const minimalistShortcutLabel = computed(() =>
+  acceleratorToDisplayText(
+    shortcutBindings.value.toggleMinimalistView,
+    isMacPlatform,
+  ),
+);
+const themeShortcutLabel = computed(() =>
+  acceleratorToDisplayText(shortcutBindings.value.toggleTheme, isMacPlatform),
 );
 
 watch(
@@ -1624,16 +1641,8 @@ async function toggleFullscreen() {
 }
 
 function onDocumentKeydownEscape(ev: KeyboardEvent) {
-  if (!modelValue.value || !isFullscreenView.value) return;
-  if (ev.key !== "Escape") return;
-  if (hasEscBeforeModalLayers()) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  if (readerRef.value?.isFindWidgetRevealed?.()) {
-    readerRef.value?.toggleFindWidget?.();
-    return;
-  }
-  void window.colorTxt.setFullscreen(false).catch(() => {});
+  if (!modelValue.value) return;
+  handleReaderChromeEscape(ev);
 }
 
 async function onShowLogs() {
@@ -1737,11 +1746,21 @@ function applySidebarOpenPolicy() {
 }
 
 function onToggleSidebar() {
+  if (chromeAutoHide.value) {
+    revealFullscreenSidebar();
+    return;
+  }
   showSidebar.value = !showSidebar.value;
   findBookSettings.showSidebar.value = showSidebar.value;
   findBookSettings.persistAll();
   sidebarUserToggledThisOpen = true;
   sidebarOpenPolicyApplied = true;
+}
+
+function onToggleMinimalist() {
+  toggleMinimalistView();
+  findBookSettings.isMinimalistView.value = isMinimalistView.value;
+  findBookSettings.persistAll();
 }
 
 watch(
@@ -1873,13 +1892,15 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
       class="findBookReaderShell"
       :class="{
         fullscreen: isFullscreenView,
-        'fullscreen--cursorHidden': isFullscreenView && fullscreenCursorHidden,
+        chromeHidden: chromeAutoHide,
+        'fullscreen--cursorHidden': chromeAutoHide && fullscreenCursorHidden,
       }"
     >
+      <Transition name="chromeFloatHeader" :css="chromeAutoHide">
       <div
         :ref="setFullscreenHeaderOverlayEl"
         class="findBookReaderHeaderWrap"
-        v-show="!isFullscreenView || showFullscreenHeader"
+        v-show="!chromeAutoHide || showFullscreenHeader"
         @mouseleave="onFullscreenHeaderMouseLeave"
       >
         <div v-show="!isFullscreenView" class="findBookReaderTopBar">
@@ -2004,10 +2025,13 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
           :current-theme="currentTheme"
           :show-sidebar="showSidebar"
           :in-fullscreen="isFullscreenView"
+          :in-minimalist="isMinimalistView"
           :can-increase-font="canIncreaseFont"
           :can-decrease-font="canDecreaseFont"
           :can-increase-line-height="canIncreaseLineHeight"
           :can-decrease-line-height="canDecreaseLineHeight"
+          :reader-font-size="readerFontSize"
+          :reader-line-height-multiple="readerLineHeightMultiple"
           :monaco-font-family="monacoFontFamily"
           :pinned-other-fonts="pinnedOtherFonts"
           :monaco-advanced-wrapping="monacoAdvancedWrapping"
@@ -2025,6 +2049,9 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
           :settings-shortcut-label="settingsShortcutLabel"
           :color-scheme-shortcut-label="colorSchemeShortcutLabel"
           :find-shortcut-label="findShortcutLabel"
+          :minimalist-shortcut-label="minimalistShortcutLabel"
+          :theme-shortcut-label="themeShortcutLabel"
+          :shortcut-bindings="shortcutBindings"
           :reader-edit-mode="readerEditMode"
           :reader-click-mode="effectiveClickMode"
           :reader-click-mode-alt-held="clickModeAltHeld"
@@ -2033,6 +2060,7 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
           :text-replace-active="textReplaceActive"
           @change-theme="onChangeTheme"
           @toggle-sidebar="onToggleSidebar"
+          @toggle-minimalist="onToggleMinimalist"
           @toggle-fullscreen="toggleFullscreen"
           @set-monaco-font="readerUi.setMonacoFontFamily"
           @toggle-pin-other-font="readerUi.togglePinnedOtherFont"
@@ -2064,19 +2092,21 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
           @save-reader-chapter="onSaveReaderChapter"
         />
       </div>
+      </Transition>
 
       <div
         class="findBookReaderBody"
-        @pointerdown="onLayoutMouseDown"
+        @pointerdown.capture="onLayoutMouseDown"
         @contextmenu="onFullscreenLayoutContextMenu"
         @wheel.capture="onLayoutWheel"
       >
+        <Transition name="chromeFloatSidebar" :css="chromeAutoHide">
         <aside
           v-show="sidebarShellVisible"
           ref="fullscreenSidebarOverlayRef"
           class="findBookReaderSidebar"
           data-reader-sidebar-root
-          :class="{ 'sidebarPaneWrap--fullscreen': isFullscreenView }"
+          :class="{ 'sidebarPaneWrap--fullscreen': chromeAutoHide }"
           :style="{ width: `${sidebarPanelWidth}px` }"
           @mouseleave="onFullscreenSidebarMouseLeave"
         >
@@ -2163,6 +2193,7 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
             @mousedown="startResizeSidebar"
           ></div>
         </aside>
+        </Transition>
 
         <div
           ref="readerPaneWrapRef"
@@ -2269,7 +2300,7 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
             @open-speak-settings="emit('openSpeakSettings')"
           />
           <ReaderChapterNavBar
-            v-if="chapterNavUiVisible && !isFullscreenView"
+            v-if="chapterNavUiVisible && !chromeAutoHide"
             :visible="chapterNavVisible"
             :can-go-prev="canGoPrevChapter"
             :can-go-next="canGoNextChapter"
@@ -2280,14 +2311,15 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
         </div>
       </div>
 
+      <Transition name="chromeFloatFooter" :css="chromeAutoHide">
       <div
         :ref="setFullscreenFooterOverlayEl"
         class="findBookReaderFooterWrap"
-        v-show="!isFullscreenView || showFullscreenFooter"
+        v-show="!chromeAutoHide || showFullscreenFooter"
         @mouseleave="onFullscreenFooterMouseLeave"
       >
         <ReaderChapterNavBar
-          v-if="chapterNavUiVisible && isFullscreenView"
+          v-if="chapterNavUiVisible && chromeAutoHide"
           :visible="chapterNavVisible"
           :can-go-prev="canGoPrevChapter"
           :can-go-next="canGoNextChapter"
@@ -2317,17 +2349,18 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
           @pomodoro-stop="stopPomodoro"
         />
       </div>
+      </Transition>
 
       <div
         v-if="showFullscreenTip"
         class="fullscreenTip"
         :class="{ fading: fullscreenTipFading }"
       >
-        按 ESC 退出全屏
+        {{ fullscreenTipText }}
       </div>
       <FullscreenSystemClock
         :visible="isFullscreenView && fullscreenShowSystemTime"
-        :pomodoro-visible="isFullscreenView && pomodoroPhase !== 'idle'"
+        :pomodoro-visible="chromeAutoHide && pomodoroPhase !== 'idle'"
         :pomodoro-progress="pomodoroProgress"
         :pomodoro-paused="pomodoroPaused"
       />
@@ -2373,21 +2406,26 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
   flex-direction: column;
 }
 
-.findBookReaderShell.fullscreen {
+.findBookReaderShell.fullscreen,
+.findBookReaderShell.chromeHidden {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   position: relative;
+}
+
+.findBookReaderShell.fullscreen {
   --txtr-fullscreen-scrollbar-size: 14px;
 }
 
-.findBookReaderShell.fullscreen.fullscreen--cursorHidden,
-.findBookReaderShell.fullscreen.fullscreen--cursorHidden * {
+.findBookReaderShell.chromeHidden.fullscreen--cursorHidden,
+.findBookReaderShell.chromeHidden.fullscreen--cursorHidden * {
   cursor: none !important;
 }
 
-.findBookReaderShell.fullscreen .findBookReaderBody {
+.findBookReaderShell.fullscreen .findBookReaderBody,
+.findBookReaderShell.chromeHidden .findBookReaderBody {
   background: var(--reader-bg);
 }
 
@@ -2395,46 +2433,33 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
   flex: 0 0 auto;
 }
 
-.findBookReaderShell.fullscreen .findBookReaderFooterWrap {
+.findBookReaderShell.chromeHidden .findBookReaderFooterWrap {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   z-index: 3400;
   background: var(--bg);
-  animation: findBookReaderFullscreenFooterIn 140ms ease-out;
+  box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.45);
 }
 
-@keyframes findBookReaderFullscreenFooterIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.findBookReaderShell.fullscreen .findBookReaderHeaderWrap {
+.findBookReaderShell.chromeHidden .findBookReaderHeaderWrap {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 3500;
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
-  animation: findBookReaderFullscreenHeaderIn 140ms ease-out;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.45);
 }
 
-.findBookReaderShell.fullscreen .findBookReaderSidebar.sidebarPaneWrap--fullscreen {
+.findBookReaderShell.chromeHidden .findBookReaderSidebar.sidebarPaneWrap--fullscreen {
   position: fixed;
   left: 0;
   top: 0;
   bottom: 0;
   z-index: 3000;
   box-shadow: 6px 0 28px rgba(0, 0, 0, 0.45);
-  animation: findBookReaderFullscreenSidebarIn 180ms ease-out;
 }
 
 .findBookReaderShell.fullscreen .readerPane.content--readerEditMinimap .monaco-editor .minimap {
@@ -2472,26 +2497,55 @@ const modalRef = ref<InstanceType<typeof AppModal> | null>(null);
   opacity: 0;
 }
 
-@keyframes findBookReaderFullscreenSidebarIn {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+.chromeFloatHeader-enter-active,
+.chromeFloatHeader-leave-active {
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
 }
 
-@keyframes findBookReaderFullscreenHeaderIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.chromeFloatHeader-enter-from,
+.chromeFloatHeader-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.chromeFloatHeader-leave-active {
+  pointer-events: none;
+}
+
+.chromeFloatFooter-enter-active,
+.chromeFloatFooter-leave-active {
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+.chromeFloatFooter-enter-from,
+.chromeFloatFooter-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.chromeFloatFooter-leave-active {
+  pointer-events: none;
+}
+
+.chromeFloatSidebar-enter-active,
+.chromeFloatSidebar-leave-active {
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out;
+}
+
+.chromeFloatSidebar-enter-from,
+.chromeFloatSidebar-leave-to {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.chromeFloatSidebar-leave-active {
+  pointer-events: none;
 }
 
 </style>

@@ -9,6 +9,7 @@ import {
   useTemplateRef,
 } from "vue";
 import { icons } from "../icons";
+import { syncDismissibleOverlay } from "../utils/dismissibleOverlayStack";
 
 export type CustomSelectItemTagTone =
   | "language"
@@ -107,6 +108,7 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
+syncDismissibleOverlay(open);
 const triggerRef = useTemplateRef<HTMLButtonElement>("triggerRef");
 const panelRef = useTemplateRef<HTMLElement>("panelRef");
 const scrollAreaRef = useTemplateRef<HTMLElement>("scrollAreaRef");
@@ -291,6 +293,7 @@ function onKey(ev: KeyboardEvent) {
   if (!open.value) return;
   if (ev.key === "Escape") {
     ev.preventDefault();
+    ev.stopPropagation();
     close();
   }
 }
@@ -345,13 +348,13 @@ watch(
 );
 
 onMounted(() => {
-  document.addEventListener("pointerdown", onDocPointerDown);
+  document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("keydown", onKey, true);
   window.addEventListener("resize", close);
 });
 onBeforeUnmount(() => {
   unbindScrollAreaResizeObserver();
-  document.removeEventListener("pointerdown", onDocPointerDown);
+  document.removeEventListener("pointerdown", onDocPointerDown, true);
   document.removeEventListener("keydown", onKey, true);
   window.removeEventListener("resize", close);
 });

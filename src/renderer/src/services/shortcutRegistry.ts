@@ -18,12 +18,17 @@ export type ShortcutActionId =
   | "increaseLineHeight"
   | "toggleFind"
   | "openSidebarSearch"
+  | "openSidebarFiles"
+  | "openSidebarChapters"
+  | "openSidebarAiAssistant"
   | "toggleReaderEdit"
   | "editSelectedText"
   | "openChapterRules"
   | "toggleBookmark"
   | "toggleSidebar"
+  | "toggleMinimalistView"
   | "toggleFullscreen"
+  | "toggleTheme"
   | "openSettings"
   | "openColorScheme"
   | "openFindBook"
@@ -50,6 +55,9 @@ const FIND_BOOK_PANEL_HIDDEN_ACTION_IDS = new Set<ShortcutActionId>([
   "openChapterRules",
   "toggleBookmark",
   "openSidebarSearch",
+  "openSidebarFiles",
+  "openSidebarChapters",
+  "openSidebarAiAssistant",
 ]);
 
 export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
@@ -114,8 +122,26 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
   {
     id: "openSidebarSearch",
     scope: "window",
-    desc: "搜索",
+    desc: "侧边栏：搜索",
     handlerKey: "openSidebarSearch",
+  },
+  {
+    id: "openSidebarFiles",
+    scope: "window",
+    desc: "侧边栏：文件",
+    handlerKey: "openSidebarFiles",
+  },
+  {
+    id: "openSidebarChapters",
+    scope: "window",
+    desc: "侧边栏：章节",
+    handlerKey: "openSidebarChapters",
+  },
+  {
+    id: "openSidebarAiAssistant",
+    scope: "window",
+    desc: "侧边栏：AI 阅读助手",
+    handlerKey: "openSidebarAiAssistant",
   },
   {
     id: "toggleReaderEdit",
@@ -148,10 +174,10 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
     handlerKey: "toggleSidebar",
   },
   {
-    id: "toggleFullscreen",
+    id: "toggleTheme",
     scope: "window",
-    desc: "进入/退出全屏阅读",
-    handlerKey: "toggleFullscreen",
+    desc: "切换主题色",
+    handlerKey: "toggleTheme",
   },
   { id: "openSettings", scope: "window", desc: "设置", handlerKey: "openSettings" },
   {
@@ -171,6 +197,18 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
     scope: "window",
     desc: "书源管理",
     handlerKey: "openBookSource",
+  },
+  {
+    id: "toggleMinimalistView",
+    scope: "window",
+    desc: "进入/退出极简视图",
+    handlerKey: "toggleMinimalistView",
+  },
+  {
+    id: "toggleFullscreen",
+    scope: "window",
+    desc: "进入/退出全屏阅读",
+    handlerKey: "toggleFullscreen",
   },
   {
     id: "openNewWindow",
@@ -219,12 +257,17 @@ export function createDefaultShortcutBindings(isMac: boolean): ShortcutBindingMa
     increaseLineHeight: `${accel}+]`,
     toggleFind: `${accel}+F`,
     openSidebarSearch: `${accel}+Shift+F`,
+    openSidebarFiles: `${accel}+Shift+E`,
+    openSidebarChapters: `${accel}+Shift+C`,
+    openSidebarAiAssistant: `${accel}+Shift+A`,
     toggleReaderEdit: `${accel}+/`,
     editSelectedText: `${accel}+E`,
     openChapterRules: `${accel}+R`,
     toggleBookmark: `${accel}+D`,
     toggleSidebar: `${accel}+B`,
+    toggleMinimalistView: "F10",
     toggleFullscreen: "F11",
+    toggleTheme: "F2",
     openSettings: "F5",
     openColorScheme: "F6",
     openFindBook: "F7",

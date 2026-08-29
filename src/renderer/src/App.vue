@@ -170,8 +170,6 @@ import {
   defaultRecentFilesHistoryLimit,
   mergeReaderPaletteColorEnabled,
   mergeReaderSurfacePalette,
-  overridesFromColorEnabled,
-  overridesFromFullPalette,
   resolveEffectiveReaderPalette,
   defaultRestoreSessionOnStartup,
   defaultSyncCurrentFile,
@@ -198,6 +196,10 @@ import {
   type ReaderSurfaceColorEnabled,
   type ReaderSurfacePalette,
 } from "./constants/appUi";
+import {
+  toPersistedReaderPaletteState,
+  type ReaderPalettePreset,
+} from "./constants/readerPalettePresets";
 import {
   type TextConvertWidthMode,
   type TextConvertZhMode,
@@ -278,17 +280,18 @@ const fullscreenSidebarPopoversSuppressCollapse = computed(
     fullscreenCharacterDrawerOpen.value ||
     fullscreenCharacterPopoversOpen.value,
 );
-/** 全屏下打开设置/配色弹框期间，禁用左缘感应自动唤起侧栏 */
-const suppressFullscreenSidebarHover = ref(false);
 const chrome = useAppReaderChrome({
   readerRef,
   fullscreenSidebarPopoversSuppressCollapse,
-  suppressFullscreenSidebarHover,
 });
 const {
   isFullscreenView,
+  isMinimalistView,
+  chromeAutoHide,
+  toggleMinimalistView,
   showFullscreenTip,
   fullscreenTipFading,
+  fullscreenTipText,
   showFullscreenHeader,
   fullscreenHeaderOverlayRef,
   showFullscreenFooter,
@@ -313,6 +316,8 @@ const {
   dismissFullscreenPanelsOnLayoutPointerDown,
   endSidebarResize,
   dismissFullscreenChromeForNativeExit,
+  handleReaderChromeEscape,
+  revealFullscreenSidebar,
   fullscreenCursorHidden,
   bumpFullscreenCursorIdle,
   recordFullscreenPointer,
@@ -350,19 +355,6 @@ const showSettingsPanel = ref(false);
 const showColorSchemePanel = ref(false);
 const showWebDavPanel = ref(false);
 const appOverlaysRef = ref<InstanceType<typeof AppOverlays> | null>(null);
-watch(
-  () =>
-    [
-      showSettingsPanel.value,
-      showColorSchemePanel.value,
-      showWebDavPanel.value,
-    ] as const,
-  ([settingsOpen, colorOpen, webDavOpen]) => {
-    suppressFullscreenSidebarHover.value =
-      settingsOpen || colorOpen || webDavOpen;
-  },
-  { immediate: true },
-);
 const showChapterRulePanel = ref(false);
 const showReplaceRulePanel = ref(false);
 const showVoiceReadSpeakSettingsPanel = ref(false);
@@ -579,13 +571,13 @@ const showReaderEmptyHint = computed(
     !readerEditMode.value &&
     totalCharCount.value === 0,
 );
-/** 非全屏：侧栏壳（含活动栏）始终占位；全屏：仅浮动展开时显示整块 */
+/** 非自动隐藏：侧栏壳（含活动栏）始终占位；全屏 / 极简：仅浮动展开时显示整块 */
 const sidebarShellVisible = computed(
-  () => !isFullscreenView.value || showFullscreenSidebar.value,
+  () => !chromeAutoHide.value || showFullscreenSidebar.value,
 );
-/** 非全屏且收起面板时仅活动栏宽度；其余与 `sidebarWidthForLayout` 一致 */
+/** 自动隐藏时用完整侧栏宽；窗口态收起面板时仅活动栏宽度 */
 const sidebarPaneLayoutWidth = computed(() => {
-  if (isFullscreenView.value) return sidebarWidthForLayout.value;
+  if (chromeAutoHide.value) return sidebarWidthForLayout.value;
   if (!showSidebar.value) return SIDEBAR_ACTIVITY_BAR_WIDTH;
   return sidebarWidthForLayout.value;
 });
@@ -744,12 +736,10 @@ const ebookConvertProgressText = ref("");
 
 const readerPaletteOverridesLight = ref<Partial<ReaderSurfacePalette>>({});
 const readerPaletteOverridesDark = ref<Partial<ReaderSurfacePalette>>({});
-const readerPaletteColorEnabledOverridesLight = ref<
+const readerPaletteColorEnabledOverrides = ref<
   Partial<ReaderSurfaceColorEnabled>
 >({});
-const readerPaletteColorEnabledOverridesDark = ref<
-  Partial<ReaderSurfaceColorEnabled>
->({});
+const readerPaletteUserPresets = ref<ReaderPalettePreset[]>([]);
 
 const readerSurfaceLight = computed(() =>
   mergeReaderSurfacePalette(
@@ -764,23 +754,20 @@ const readerSurfaceDark = computed(() =>
   ),
 );
 
-const readerPaletteColorEnabledLight = computed(() =>
-  mergeReaderPaletteColorEnabled(readerPaletteColorEnabledOverridesLight.value),
-);
-const readerPaletteColorEnabledDark = computed(() =>
-  mergeReaderPaletteColorEnabled(readerPaletteColorEnabledOverridesDark.value),
+const readerPaletteColorEnabled = computed(() =>
+  mergeReaderPaletteColorEnabled(readerPaletteColorEnabledOverrides.value),
 );
 
 const effectiveReaderSurfaceLight = computed(() =>
   resolveEffectiveReaderPalette(
     readerSurfaceLight.value,
-    readerPaletteColorEnabledLight.value,
+    readerPaletteColorEnabled.value,
   ),
 );
 const effectiveReaderSurfaceDark = computed(() =>
   resolveEffectiveReaderPalette(
     readerSurfaceDark.value,
-    readerPaletteColorEnabledDark.value,
+    readerPaletteColorEnabled.value,
   ),
 );
 
@@ -808,10 +795,8 @@ const lineationColorsForReader = computed(() =>
     : lineationColorsDark.value,
 );
 
-const readerPaletteColorEnabledForReader = computed(() =>
-  currentTheme.value === "vs"
-    ? readerPaletteColorEnabledLight.value
-    : readerPaletteColorEnabledDark.value,
+const readerPaletteColorEnabledForReader = computed(
+  () => readerPaletteColorEnabled.value,
 );
 
 const currentFileMetaRecord = computed(() => {
@@ -1117,6 +1102,7 @@ const persistence = useAppPersistence({
   readingProgressSynced,
   sidebarWidth,
   showSidebar,
+  isMinimalistView,
   currentTheme,
   monacoCustomHighlight,
   compressBlankLines,
@@ -1166,8 +1152,8 @@ const persistence = useAppPersistence({
   defaultShortcutBindings,
   readerPaletteOverridesLight,
   readerPaletteOverridesDark,
-  readerPaletteColorEnabledOverridesLight,
-  readerPaletteColorEnabledOverridesDark,
+  readerPaletteColorEnabledOverrides,
+  readerPaletteUserPresets,
   highlightColorsLight,
   highlightColorsDark,
   lineationColorsLight,
@@ -1230,6 +1216,7 @@ watch(fileListEditing, (editing, wasEditing) => {
 });
 
 watch(showSidebar, () => persistSettings());
+watch(isMinimalistView, () => persistSettings());
 watch(aiAssistantDeepThinking, () => persistSettings());
 watch(aiAssistantSpoilerSafe, () => persistSettings());
 watch(wordcloudAngleMode, () => persistSettings());
@@ -2373,7 +2360,7 @@ const readerChapterNavUiVisible = computed(
 const readerChapterNavVisible = computed(
   () =>
     readerChapterNavUiVisible.value &&
-    (!isFullscreenView.value || showFullscreenFooter.value),
+    (!chromeAutoHide.value || showFullscreenFooter.value),
 );
 
 const readerChapterNavBusy = computed(
@@ -3120,20 +3107,12 @@ function refreshReaderSurfaceAfterPaletteChange() {
 
 function onApplyColorScheme(payload: ColorSchemeApplyPayload) {
   if (payload.reader) {
-    readerPaletteOverridesLight.value = overridesFromFullPalette(
-      payload.reader.light,
-      defaultReaderPaletteLight,
-    );
-    readerPaletteOverridesDark.value = overridesFromFullPalette(
-      payload.reader.dark,
-      defaultReaderPaletteDark,
-    );
-    readerPaletteColorEnabledOverridesLight.value = overridesFromColorEnabled(
-      payload.reader.colorEnabledLight,
-    );
-    readerPaletteColorEnabledOverridesDark.value = overridesFromColorEnabled(
-      payload.reader.colorEnabledDark,
-    );
+    const persisted = toPersistedReaderPaletteState(payload.reader);
+    readerPaletteOverridesLight.value = persisted.readerPaletteOverridesLight;
+    readerPaletteOverridesDark.value = persisted.readerPaletteOverridesDark;
+    readerPaletteColorEnabledOverrides.value =
+      persisted.readerPaletteColorEnabledOverrides;
+    readerPaletteUserPresets.value = persisted.readerPaletteUserPresets;
   }
   if (payload.highlight) {
     highlightColorsLight.value = mergeHighlightColors(
@@ -3260,11 +3239,16 @@ function onSearchWithQuote(text: string) {
   searchQuery.value = q;
 }
 
+function openReaderSidebarTab(tab: ReaderSidebarTab) {
+  if (tab === "aiAssistant" && !aiFeaturesEnabled.value) return;
+  sidebarTab.value = tab;
+  showSidebar.value = true;
+  if (chromeAutoHide.value) revealFullscreenSidebar();
+}
+
 function openSidebarSearch() {
   const sel = readerRef.value?.getSelectedText?.()?.trim() ?? "";
-  sidebarTab.value = "search";
-  showSidebar.value = true;
-  if (isFullscreenView.value) showFullscreenSidebar.value = true;
+  openReaderSidebarTab("search");
   if (sel) searchQuery.value = sel;
   void nextTick(() => {
     readerSidebarRef.value?.focusSidebarSearchInput?.();
@@ -3472,6 +3456,7 @@ useAppWindowBindings({
   persistFileListCache,
   persistSidebarWidth,
   isFullscreenView,
+  chromeAutoHide,
   showSidebar,
   sidebarWidth,
   fullscreenSidebarWidth,
@@ -3484,9 +3469,14 @@ useAppWindowBindings({
   updateFullscreenSidebarHover,
   endSidebarResize,
   dismissFullscreenChromeForNativeExit,
+  handleReaderChromeEscape,
   bumpFullscreenCursorIdle,
   recordFullscreenPointer,
   enterOrExitFullscreenView,
+  toggleMinimalistView,
+  toggleTheme: () => {
+    currentTheme.value = currentTheme.value === "vs" ? "vs-dark" : "vs";
+  },
   pulseChapterListCenter,
   syncChaptersAfterViewportSettled,
   currentTheme,
@@ -3532,6 +3522,10 @@ useAppWindowBindings({
   openFindBook: openFindBookWindow,
   toggleFind: onToggleFind,
   openSidebarSearch,
+  openSidebarFiles: () => openReaderSidebarTab("files"),
+  openSidebarChapters: () => openReaderSidebarTab("chapters"),
+  openSidebarAiAssistant: () => openReaderSidebarTab("aiAssistant"),
+  revealFullscreenSidebar,
   toggleReaderEdit: () => {
     void onToggleReaderEdit();
   },
@@ -3567,7 +3561,7 @@ useAppShellThemeWatch({
   currentFile,
   readerEditMode,
   readerEditorDirty,
-  isFullscreenView,
+  isFullscreenView: chromeAutoHide,
   showFullscreenSidebar,
   pulseChapterListCenter,
 });
@@ -3579,17 +3573,20 @@ useAppShellThemeWatch({
     class="app"
     :class="{
       fullscreen: isFullscreenView,
-      'fullscreen--cursorHidden': isFullscreenView && fullscreenCursorHidden,
+      chromeHidden: chromeAutoHide,
+      'fullscreen--cursorHidden': chromeAutoHide && fullscreenCursorHidden,
     }"
   >
+    <Transition name="chromeFloatHeader" :css="chromeAutoHide">
     <div
       :ref="setFullscreenHeaderOverlayEl"
       class="appHeaderWrap"
-      v-show="!isFullscreenView || showFullscreenHeader"
+      v-show="!chromeAutoHide || showFullscreenHeader"
       @mouseleave="onFullscreenHeaderMouseLeave"
     >
       <AppHeader
         :in-fullscreen="isFullscreenView"
+        :in-minimalist="isMinimalistView"
         :recent-files="recentFilesForMenu"
         :pin-active="pinActive"
         :can-pin="canPin"
@@ -3611,6 +3608,8 @@ useAppShellThemeWatch({
         :can-decrease-line-height="
           readerLineHeightMultiple > minLineHeightMultiple + 1e-6
         "
+        :reader-font-size="readerFontSize"
+        :reader-line-height-multiple="readerLineHeightMultiple"
         :monaco-font-family="monacoFontFamily"
         :pinned-other-fonts="pinnedOtherFonts"
         :monaco-advanced-wrapping="monacoAdvancedWrapping"
@@ -3632,6 +3631,7 @@ useAppShellThemeWatch({
         @go-back-from-pin="onGoBackFromPin"
         @change-theme="currentTheme = $event"
         @toggle-sidebar="showSidebar = !showSidebar"
+        @toggle-minimalist="toggleMinimalistView"
         @toggle-fullscreen="enterOrExitFullscreenView"
         @set-monaco-font="setMonacoFontFamily"
         @toggle-pin-other-font="togglePinnedOtherFont"
@@ -3682,17 +3682,19 @@ useAppShellThemeWatch({
         @timed-scroll-toggle="toggleTimedScroll"
       />
     </div>
+    </Transition>
 
     <div
       class="layout"
-      @pointerdown="onLayoutMouseDown"
+      @pointerdown.capture="onLayoutMouseDown"
       @contextmenu="onLayoutContextMenu"
       @wheel.capture="onLayoutWheel"
     >
+      <Transition name="chromeFloatSidebar" :css="chromeAutoHide">
       <div
         ref="fullscreenSidebarOverlayRef"
         class="sidebarPaneWrap"
-        :class="{ 'sidebarPaneWrap--fullscreen': isFullscreenView }"
+        :class="{ 'sidebarPaneWrap--fullscreen': chromeAutoHide }"
         v-show="sidebarShellVisible"
         :style="{ width: `${sidebarPaneLayoutWidth}px` }"
         @mouseleave="onFullscreenSidebarMouseLeave"
@@ -3700,11 +3702,11 @@ useAppShellThemeWatch({
         <ReaderSidebar
           ref="readerSidebarRef"
           active-scroll-mode="center"
-          :panel-expanded="isFullscreenView || showSidebar"
+          :panel-expanded="chromeAutoHide || showSidebar"
           :activity-icons-on-dark="currentTheme === 'vs-dark'"
-          :in-fullscreen="isFullscreenView"
+          :in-fullscreen="chromeAutoHide"
           :show-fullscreen-sidebar="
-            isFullscreenView ? showFullscreenSidebar : undefined
+            chromeAutoHide ? showFullscreenSidebar : undefined
           "
           :chapter-list-scroll-smooth="chapterListScrollSmooth"
           :should-center-chapter-list="shouldCenterChapterList"
@@ -3835,6 +3837,7 @@ useAppShellThemeWatch({
           @request-expand-panel="showSidebar = true"
           @request-collapse-panel="showSidebar = false"
           :web-dav-enabled="webDavEnabled"
+          :shortcut-bindings="shortcutBindings"
           @open-web-dav="showWebDavPanel = true"
           @open-color-scheme="showColorSchemePanel = true"
         @open-find-book="openFindBookWindow"
@@ -3842,14 +3845,15 @@ useAppShellThemeWatch({
         />
         <!-- 放在侧栏容器内，避免移到拖条时触发 @mouseleave 导致全屏侧栏收起 -->
         <div
-          v-show="isFullscreenView"
+          v-show="chromeAutoHide"
           class="resizer resizer--fullscreenSidebar"
           :class="{ 'resizer--active': resizingSidebar }"
           @mousedown="startResizeSidebar"
         ></div>
       </div>
+      </Transition>
       <div
-        v-show="showSidebar && !isFullscreenView"
+        v-show="showSidebar && !chromeAutoHide"
         class="resizer"
         :class="{ 'resizer--active': resizingSidebar }"
         :style="{ left: `calc(${sidebarWidthForLayout}px - var(--app-sash-size, 4px) / 2)` }"
@@ -3977,7 +3981,7 @@ useAppShellThemeWatch({
           @open-speak-settings="showVoiceReadSpeakSettingsPanel = true"
         />
         <ReaderChapterNavBar
-          v-if="readerChapterNavUiVisible && !isFullscreenView"
+          v-if="readerChapterNavUiVisible && !chromeAutoHide"
           :visible="readerChapterNavVisible"
           :can-go-prev="readerChapterNavCanPrev"
           :can-go-next="readerChapterNavCanNext"
@@ -4016,23 +4020,24 @@ useAppShellThemeWatch({
       class="fullscreenTip"
       :class="{ fading: fullscreenTipFading }"
     >
-      按 ESC 退出全屏
+      {{ fullscreenTipText }}
     </div>
     <FullscreenSystemClock
       :visible="isFullscreenView && fullscreenShowSystemTime"
-      :pomodoro-visible="isFullscreenView && pomodoroPhase !== 'idle'"
+      :pomodoro-visible="chromeAutoHide && pomodoroPhase !== 'idle'"
       :pomodoro-progress="pomodoroProgress"
       :pomodoro-paused="pomodoroPaused"
     />
 
+    <Transition name="chromeFloatFooter" :css="chromeAutoHide">
     <div
       :ref="setFullscreenFooterOverlayEl"
       class="appFooterWrap"
-      v-show="!isFullscreenView || showFullscreenFooter"
+      v-show="!chromeAutoHide || showFullscreenFooter"
       @mouseleave="onFullscreenFooterMouseLeave"
     >
       <ReaderChapterNavBar
-        v-if="readerChapterNavUiVisible && isFullscreenView"
+        v-if="readerChapterNavUiVisible && chromeAutoHide"
         :visible="readerChapterNavVisible"
         :can-go-prev="readerChapterNavCanPrev"
         :can-go-next="readerChapterNavCanNext"
@@ -4088,6 +4093,7 @@ useAppShellThemeWatch({
         @pomodoro-stop="stopPomodoro"
       />
     </div>
+    </Transition>
     <PomodoroBreakOverlay
       :visible="pomodoroShowBreakOverlay"
       :countdown-text="pomodoroCountdownText"
@@ -4188,8 +4194,8 @@ useAppShellThemeWatch({
       :current-theme="currentTheme"
       :reader-surface-light="readerSurfaceLight"
       :reader-surface-dark="readerSurfaceDark"
-      :reader-palette-color-enabled-light="readerPaletteColorEnabledLight"
-      :reader-palette-color-enabled-dark="readerPaletteColorEnabledDark"
+      :reader-palette-color-enabled="readerPaletteColorEnabled"
+      :reader-palette-user-presets="readerPaletteUserPresets"
       :monaco-font-family="monacoFontFamily"
       :highlight-colors-light="highlightColorsLight"
       :highlight-colors-dark="highlightColorsDark"
@@ -4220,6 +4226,7 @@ useAppShellThemeWatch({
       "
       @confirm-remove-active-bookmark="confirmRemoveActiveBookmark"
       @apply-color-scheme="onApplyColorScheme"
+      @change-theme="currentTheme = $event"
       @open-reading-data="openReadingDataPanel"
       @open-dictionary-manage="showDictionaryManagePanel = true"
       @open-web-search-manage="showWebSearchManagePanel = true"

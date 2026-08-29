@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import IconButton from "../../components/IconButton.vue";
+import SidebarViewButton from "../../components/SidebarViewButton.vue";
 import HeaderFontToolbar from "../../components/HeaderFontToolbar.vue";
 import HeaderFormatToolbar from "../../components/HeaderFormatToolbar.vue";
 import AppShellMenuTeleport from "../../components/AppShellMenuTeleport.vue";
@@ -19,16 +20,21 @@ import type {
   TextConvertWidthMode,
   TextConvertZhMode,
 } from "@shared/textConvertTypes";
+import type { ShortcutBindingMap } from "../../services/shortcutRegistry";
+import { titleWithShortcut } from "../../services/shortcutUtils";
 
 const props = withDefaults(
   defineProps<{
     currentTheme: string;
     showSidebar: boolean;
     inFullscreen?: boolean;
+    inMinimalist?: boolean;
     canIncreaseFont: boolean;
     canDecreaseFont: boolean;
     canIncreaseLineHeight: boolean;
     canDecreaseLineHeight: boolean;
+    readerFontSize: number;
+    readerLineHeightMultiple: number;
     monacoFontFamily: string;
     pinnedOtherFonts?: string[];
     monacoAdvancedWrapping: boolean;
@@ -50,6 +56,10 @@ const props = withDefaults(
     colorSchemeShortcutLabel?: string;
     /** 查找菜单项右侧快捷键文案 */
     findShortcutLabel?: string;
+    /** 极简视图菜单项右侧快捷键文案 */
+    minimalistShortcutLabel?: string;
+    /** 切换主题色按钮 title 中的快捷键文案（如 F2） */
+    themeShortcutLabel?: string;
     readerEditMode?: boolean;
     /** 阅读器点击翻页模式（false = 可选模式）；传入生效值（含按住 Alt 的临时反转） */
     readerClickMode?: boolean;
@@ -60,9 +70,11 @@ const props = withDefaults(
     readerChapterSaving?: boolean;
     /** 有已启用的文本替换规则时工具栏按钮为激活态 */
     textReplaceActive?: boolean;
+    shortcutBindings: ShortcutBindingMap;
   }>(),
   {
     inFullscreen: false,
+    inMinimalist: false,
     pinnedOtherFonts: () => [],
     textConvertZh: "off",
     textConvertLetter: "off",
@@ -76,6 +88,8 @@ const props = withDefaults(
     settingsShortcutLabel: "",
     colorSchemeShortcutLabel: "",
     findShortcutLabel: "",
+    minimalistShortcutLabel: "",
+    themeShortcutLabel: "",
     readerEditMode: false,
     readerClickMode: false,
     readerClickModeAltHeld: false,
@@ -88,6 +102,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   changeTheme: [theme: string];
   toggleSidebar: [];
+  toggleMinimalist: [];
   toggleFullscreen: [];
   setMonacoFont: [fontFamily: string];
   togglePinOtherFont: [fontName: string];
@@ -120,6 +135,30 @@ const emit = defineEmits<{
 }>();
 
 const vrFormatLock = computed(() => props.voiceReadHeaderLocked);
+const isMacPlatform = /mac|iphone|ipad|ipod/i.test(navigator.platform || "");
+const themeToggleTitle = computed(() =>
+  titleWithShortcut(
+    props.currentTheme === "vs"
+      ? "当前亮色，点击切换暗色"
+      : "当前暗色，点击切换亮色",
+    props.shortcutBindings.toggleTheme,
+    isMacPlatform,
+  ),
+);
+const editModeTitle = computed(() =>
+  titleWithShortcut(
+    "编辑模式",
+    props.shortcutBindings.toggleReaderEdit,
+    isMacPlatform,
+  ),
+);
+const fullscreenTitle = computed(() =>
+  titleWithShortcut(
+    props.inFullscreen ? "退出全屏" : "全屏阅读",
+    props.shortcutBindings.toggleFullscreen,
+    isMacPlatform,
+  ),
+);
 const readerClickModeTitle = computed(() =>
   props.readerClickMode
     ? readerClickModeButtonTitle
@@ -158,6 +197,7 @@ const {
   toggleMenu: toggleMoreMenu,
   closeMenu: closeMoreMenu,
   panelRef: moreMenuPanelRef,
+  availableMaxHeight: moreMenuMaxHeight,
 } = moreMenu;
 
 function bindMoreMenuPanel(el: HTMLElement | null) {
@@ -177,6 +217,11 @@ function onOpenColorSchemeFromToolbar() {
 function onToggleFindFromToolbar() {
   closeMoreMenu();
   emit("toggleFind");
+}
+
+function onToggleMinimalistFromToolbar() {
+  closeMoreMenu();
+  emit("toggleMinimalist");
 }
 
 function onOpenTextReplace() {
@@ -207,8 +252,8 @@ function onOpenTextReplace() {
         :icon-html="icons.edit"
         :active="readerEditMode"
         :pressed="readerEditMode"
-        title="编辑模式"
-        aria-label="切换编辑模式"
+        :title="editModeTitle"
+        :aria-label="editModeTitle"
         :disabled="!readerEditMode && !canEnterReaderEditMode"
         @click="emit('toggleReaderEdit')"
       />
@@ -266,6 +311,9 @@ function onOpenTextReplace() {
           :can-decrease-font="canDecreaseFont"
           :can-increase-line-height="canIncreaseLineHeight"
           :can-decrease-line-height="canDecreaseLineHeight"
+          :font-size="readerFontSize"
+          :line-height-multiple="readerLineHeightMultiple"
+          :shortcut-bindings="shortcutBindings"
           @set-monaco-font="(fontFamily) => emit('setMonacoFont', fontFamily)"
           @toggle-pin-other-font="(fontName) => emit('togglePinOtherFont', fontName)"
           @increase-font-size="emit('increaseFontSize')"
@@ -317,20 +365,22 @@ function onOpenTextReplace() {
         />
         <IconButton
           :icon-html="currentTheme === 'vs' ? icons.light : icons.dark"
-          :title="currentTheme === 'vs' ? '当前亮色，点击切换暗色' : '当前暗色，点击切换亮色'"
+          :title="themeToggleTitle"
+          :aria-label="themeToggleTitle"
           @click="emit('changeTheme', currentTheme === 'vs' ? 'vs-dark' : 'vs')"
         />
-        <IconButton
+        <SidebarViewButton
           v-if="!inFullscreen"
-          :icon-html="icons.sidebar"
-          :active="showSidebar"
-          :pressed="showSidebar"
-          title="切换侧边栏"
-          @click="emit('toggleSidebar')"
+          :show-sidebar="showSidebar"
+          :minimalist="inMinimalist"
+          :shortcut-bindings="shortcutBindings"
+          @toggle-sidebar="emit('toggleSidebar')"
+          @toggle-minimalist="emit('toggleMinimalist')"
         />
         <IconButton
           :icon-html="inFullscreen ? icons.leaveFullscreen : icons.enterFullscreen"
-          :title="inFullscreen ? '退出全屏' : '全屏阅读'"
+          :title="fullscreenTitle"
+          :aria-label="fullscreenTitle"
           @click="emit('toggleFullscreen')"
         />
         <div ref="moreBtnRef" class="findBookReaderMoreWrap">
@@ -353,22 +403,10 @@ function onOpenTextReplace() {
       :left="moreMenuLeft"
       :top="moreMenuTop"
       caret="end"
-      :fullscreen-header-float="inFullscreen"
+      :fullscreen-header-float="inFullscreen || inMinimalist"
+      :max-height="moreMenuMaxHeight"
       :on-panel-mount="bindMoreMenuPanel"
     >
-      <button
-        type="button"
-        class="appShellMenuItem"
-        role="menuitem"
-        @click="onToggleFindFromToolbar"
-      >
-        <span class="appShellMenuIconSlot" v-html="icons.find" />
-        <span class="appShellMenuLabel">查找</span>
-        <span v-if="findShortcutLabel" class="appShellMenuShortcut">{{
-          findShortcutLabel
-        }}</span>
-      </button>
-      <div class="appShellMenuDivider" role="separator" />
       <div v-if="showToolbarInMoreMenu" class="findBookReaderMorePanel">
         <HeaderFontToolbar
           v-if="compactFontToolbar"
@@ -379,6 +417,9 @@ function onOpenTextReplace() {
           :can-decrease-font="canDecreaseFont"
           :can-increase-line-height="canIncreaseLineHeight"
           :can-decrease-line-height="canDecreaseLineHeight"
+          :font-size="readerFontSize"
+          :line-height-multiple="readerLineHeightMultiple"
+          :shortcut-bindings="shortcutBindings"
           @set-monaco-font="(fontFamily) => { emit('setMonacoFont', fontFamily); closeMoreMenu(); }"
           @toggle-pin-other-font="(fontName) => emit('togglePinOtherFont', fontName)"
           @increase-font-size="emit('increaseFontSize')"
@@ -417,6 +458,41 @@ function onOpenTextReplace() {
         class="appShellMenuDivider"
         role="separator"
       />
+      <button
+        type="button"
+        class="appShellMenuItem"
+        role="menuitem"
+        @click="onToggleMinimalistFromToolbar"
+      >
+        <span
+          class="appShellMenuIconSlot"
+          v-html="
+            inMinimalist
+              ? icons.leaveMinimalistView
+              : icons.enterMinimalistView
+          "
+        />
+        <span class="appShellMenuLabel">{{
+          inMinimalist ? "退出极简视图" : "极简视图"
+        }}</span>
+        <span v-if="minimalistShortcutLabel" class="appShellMenuShortcut">{{
+          minimalistShortcutLabel
+        }}</span>
+      </button>
+      <div class="appShellMenuDivider" role="separator" />
+      <button
+        type="button"
+        class="appShellMenuItem"
+        role="menuitem"
+        @click="onToggleFindFromToolbar"
+      >
+        <span class="appShellMenuIconSlot" v-html="icons.find" />
+        <span class="appShellMenuLabel">查找</span>
+        <span v-if="findShortcutLabel" class="appShellMenuShortcut">{{
+          findShortcutLabel
+        }}</span>
+      </button>
+      <div class="appShellMenuDivider" role="separator" />
       <button
         type="button"
         class="appShellMenuItem"
@@ -513,8 +589,15 @@ function onOpenTextReplace() {
 .findBookReaderMorePanel {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  padding: 8px;
+  padding: 4px 4px 0;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.findBookReaderMorePanel :deep(.headerFontToolbar),
+.findBookReaderMorePanel :deep(.headerFormatToolbar) {
+  justify-content: center;
 }
 .hdrLockable {
   display: inline-flex;

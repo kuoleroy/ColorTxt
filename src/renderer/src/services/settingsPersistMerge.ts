@@ -64,6 +64,7 @@ export const WINDOW_LOCAL_MAIN_SETTING_KEYS: ReadonlySet<string> = new Set([
   "voiceRead",
   "sidebarWidth",
   "showSidebar",
+  "isMinimalistView",
 ]);
 
 export function readPersistedMainSettingsObject(): Record<string, unknown> {
@@ -116,6 +117,10 @@ export function mergeLocalPatchOntoDiskSettings(options: {
     next[key] = value;
     writtenKeys.push(key);
   }
+
+  delete next.readerPaletteColorEnabledOverridesLight;
+  delete next.readerPaletteColorEnabledOverridesDark;
+  delete next.readerPaletteSelectedPresetId;
 
   return { next, writtenKeys };
 }
