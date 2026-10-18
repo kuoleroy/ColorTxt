@@ -16,6 +16,12 @@ export type ShortcutActionId =
   | "increaseFontSize"
   | "decreaseLineHeight"
   | "increaseLineHeight"
+  | "decreaseLetterSpacing"
+  | "increaseLetterSpacing"
+  | "decreaseParagraphSpacing"
+  | "increaseParagraphSpacing"
+  | "decreaseHorizontalInset"
+  | "increaseHorizontalInset"
   | "toggleFind"
   | "openSidebarSearch"
   | "openSidebarFiles"
@@ -34,6 +40,7 @@ export type ShortcutActionId =
   | "openFindBook"
   | "openBookSource"
   | "openNewWindow"
+  | "enterStealthReader"
   | "toggleAllWindowsVisibility";
 
 type ShortcutActionDef = {
@@ -118,6 +125,42 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
     desc: "加大行间距",
     handlerKey: "increaseLineHeight",
   },
+  {
+    id: "decreaseLetterSpacing",
+    scope: "window",
+    desc: "减小字间距",
+    handlerKey: "decreaseLetterSpacing",
+  },
+  {
+    id: "increaseLetterSpacing",
+    scope: "window",
+    desc: "加大字间距",
+    handlerKey: "increaseLetterSpacing",
+  },
+  {
+    id: "decreaseParagraphSpacing",
+    scope: "window",
+    desc: "减小段间距",
+    handlerKey: "decreaseParagraphSpacing",
+  },
+  {
+    id: "increaseParagraphSpacing",
+    scope: "window",
+    desc: "加大段间距",
+    handlerKey: "increaseParagraphSpacing",
+  },
+  {
+    id: "decreaseHorizontalInset",
+    scope: "window",
+    desc: "减小左右边距",
+    handlerKey: "decreaseHorizontalInset",
+  },
+  {
+    id: "increaseHorizontalInset",
+    scope: "window",
+    desc: "加大左右边距",
+    handlerKey: "increaseHorizontalInset",
+  },
   { id: "toggleFind", scope: "window", desc: "查找", handlerKey: "toggleFind" },
   {
     id: "openSidebarSearch",
@@ -199,6 +242,12 @@ export const SHORTCUT_ACTIONS: ShortcutActionDef[] = [
     handlerKey: "openBookSource",
   },
   {
+    id: "enterStealthReader",
+    scope: "window",
+    desc: "进入/退出摸鱼模式",
+    handlerKey: "enterStealthReader",
+  },
+  {
     id: "toggleMinimalistView",
     scope: "window",
     desc: "进入/退出极简视图",
@@ -255,6 +304,12 @@ export function createDefaultShortcutBindings(isMac: boolean): ShortcutBindingMa
     increaseFontSize: `${accel}+=`,
     decreaseLineHeight: `${accel}+[`,
     increaseLineHeight: `${accel}+]`,
+    decreaseLetterSpacing: `${accel}+Shift+[`,
+    increaseLetterSpacing: `${accel}+Shift+]`,
+    decreaseParagraphSpacing: `${accel}+;`,
+    increaseParagraphSpacing: `${accel}+'`,
+    decreaseHorizontalInset: `${accel}+Shift+,`,
+    increaseHorizontalInset: `${accel}+Shift+.`,
     toggleFind: `${accel}+F`,
     openSidebarSearch: `${accel}+Shift+F`,
     openSidebarFiles: `${accel}+Shift+E`,
@@ -273,6 +328,7 @@ export function createDefaultShortcutBindings(isMac: boolean): ShortcutBindingMa
     openFindBook: "F7",
     openBookSource: "F8",
     openNewWindow: `${accel}+Shift+N`,
+    enterStealthReader: "F9",
     toggleAllWindowsVisibility: "Control+`",
   };
 }

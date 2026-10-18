@@ -1,7 +1,7 @@
 {
   "name": "colortxt",
   "private": true,
-  "version": "3.7.2",
+  "version": "3.8.14",
   "description": "一款会给内容上色的本地 TXT 小说阅读器，带给你不一样的阅读体验！",
   "type": "module",
   "main": "dist/main/index.js",
@@ -14,6 +14,7 @@
     "preview": "electron-vite preview",
     "typecheck": "vue-tsc --noEmit",
     "lint": "echo \"(no lint configured)\"",
+    "test": "node --experimental-strip-types --test src/shared/voiceReadPunctuationPauses.test.ts src/shared/systemFontFace.test.ts src/main/voiceReadEdgeTtsDrm.test.ts",
     "release": "electron-vite build && electron-rebuild -f -w better-sqlite3,opencc && node scripts/prune-pack-deps.mjs && electron-builder --publish always",
     "postinstall": "electron-rebuild -f -w better-sqlite3,opencc && node scripts/patch-nested-sharp-stub.mjs && node scripts/patch-monaco-hover-pointer-below.mjs && node scripts/patch-vite-plugin-monaco-rmdir.mjs && node scripts/patch-xpath-following.mjs"
   },
@@ -25,6 +26,7 @@
     "electron-updater": "^6.8.3",
     "font-list": "^2.0.2",
     "iconv-lite": "^0.7.2",
+    "koffi": "^3.3.2",
     "mdict-js": "^10.0.1",
     "opencc": "^1.3.1",
     "sharp": "file:scripts/sharp-pack-stub",
@@ -52,7 +54,7 @@
     "cheerio": "^1.2.0",
     "d3-cloud": "^1.2.7",
     "d3-scale": "^4.0.2",
-    "electron": "^35.1.4",
+    "electron": "35.4.0",
     "electron-builder": "^26.0.12",
     "electron-vite": "^3.0.0",
     "heic-convert": "^2.1.0",
@@ -98,7 +100,8 @@
       "**/node_modules/onnxruntime-node/bin/**",
       "**/node_modules/@node-rs/jieba/**",
       "**/node_modules/@node-rs/jieba-*/**",
-      "**/node_modules/opencc/**"
+      "**/node_modules/opencc/**",
+      "**/node_modules/@koromix/koffi-*/**"
     ],
     "extraResources": [
       {
@@ -124,6 +127,14 @@
       {
         "from": "resources/user.ico",
         "to": "user.ico"
+      },
+      {
+        "from": "resources/emituofo.png",
+        "to": "emituofo.png"
+      },
+      {
+        "from": "resources/emituofo.ico",
+        "to": "emituofo.ico"
       }
     ],
     "files": [

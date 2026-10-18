@@ -21,6 +21,8 @@ export type MdInternalLinkOccurrence = {
   builtinLinkIcon?: boolean;
   /** `http(s):` / `mailto:` 外链；有值时点击用系统浏览器打开 */
   externalUrl?: string;
+  /** 行内字形图 `![alt](url)`（非链接、非独占行插图） */
+  inlineImage?: boolean;
 };
 
 export type MdCompactLinkHit = {
@@ -32,6 +34,7 @@ export type MdCompactLinkHit = {
   hoverTip?: string;
   builtinLinkIcon?: boolean;
   externalUrl?: string;
+  inlineImage?: boolean;
 };
 
 export type MdInternalLinkSidecar = {
@@ -86,6 +89,7 @@ export function mdLinkDecorationHoverMessage(
     | "targetId"
     | "iconRel"
     | "externalUrl"
+    | "inlineImage"
   >,
   options?: MdLinkHoverMessageOptions,
 ): string {
@@ -93,6 +97,9 @@ export function mdLinkDecorationHoverMessage(
   if (externalUrl) {
     const tip = hit.hoverTip?.trim() || hit.label?.trim();
     return tip && tip !== "·" ? `${tip}\n${externalUrl}` : externalUrl;
+  }
+  if (hit.inlineImage) {
+    return hit.hoverTip?.trim() || hit.label?.trim() || "";
   }
   const targetId = hit.targetId?.trim();
   const hash = targetId?.lastIndexOf("#") ?? -1;
@@ -115,6 +122,16 @@ export function lineContainsMdStripLink(raw: string): boolean {
     /]\(https?:\/\//i.test(raw) ||
     /]\(mailto:/i.test(raw)
   );
+}
+
+/** 含需剥离的 MD 行内图（`![…](…)`；独占行插图仍留给 View Zone） */
+export function lineContainsMdInlineImage(raw: string): boolean {
+  return raw.includes("![");
+}
+
+/** 只读展示需扫描剥离的 MD 标记（内/外链、行内图、由调用方另判 span 锚点） */
+export function lineContainsMdStripMarkup(raw: string): boolean {
+  return lineContainsMdStripLink(raw) || lineContainsMdInlineImage(raw);
 }
 
 export function isAllowedMdExternalUrl(url: string): boolean {
@@ -261,6 +278,29 @@ function tryLexLinkAt(line: string, open: number): Tokens.Link | null {
   return link;
 }
 
+/** `![alt](url)`：避免把其中的 `[](url)` 误当成链接（会留下孤立的 `!`） */
+function tryLexImageAt(line: string, bang: number): Tokens.Image | null {
+  const sub = line.slice(bang);
+  if (!sub.startsWith("![")) return null;
+  const tokens = Lexer.lexInline(sub);
+  const first = tokens[0];
+  if (!first || first.type !== "image") return null;
+  const img = first as Tokens.Image;
+  if (!sub.startsWith(img.raw)) return null;
+  return img;
+}
+
+/** 若 `[` 属于 `![…](…)`，返回应跳过到的下一扫描位置 */
+function skipIndexAfterMdImageBracket(
+  line: string,
+  openBracket: number,
+): number | null {
+  if (openBracket <= 0 || line[openBracket - 1] !== "!") return null;
+  const img = tryLexImageAt(line, openBracket - 1);
+  if (!img) return null;
+  return openBracket - 1 + img.raw.length;
+}
+
 function parsedFromMarkedLink(
   tok: Tokens.Link,
   index: number,
@@ -300,13 +340,28 @@ export function scanMdInternalLinkAt(
   line: string,
   from: number,
 ): ParsedMdInternalLink | null {
-  const open = line.indexOf("[", from);
-  if (open < 0) return null;
-  const tok = tryLexLinkAt(line, open);
-  if (!tok) return null;
-  const parsed = parsedFromMarkedLink(tok, open);
-  if (!parsed || !("fragment" in parsed)) return null;
-  return parsed;
+  let pos = from;
+  while (pos < line.length) {
+    const open = line.indexOf("[", pos);
+    if (open < 0) return null;
+    const afterImage = skipIndexAfterMdImageBracket(line, open);
+    if (afterImage != null) {
+      pos = afterImage;
+      continue;
+    }
+    const tok = tryLexLinkAt(line, open);
+    if (!tok) {
+      pos = open + 1;
+      continue;
+    }
+    const parsed = parsedFromMarkedLink(tok, open);
+    if (!parsed || !("fragment" in parsed)) {
+      pos = open + 1;
+      continue;
+    }
+    return parsed;
+  }
+  return null;
 }
 
 export type ParsedMdExternalLink = {
@@ -323,18 +378,62 @@ export function scanMdExternalLinkAt(
   line: string,
   from: number,
 ): ParsedMdExternalLink | null {
-  const open = line.indexOf("[", from);
-  if (open < 0) return null;
-  const tok = tryLexLinkAt(line, open);
-  if (!tok) return null;
-  const parsed = parsedFromMarkedLink(tok, open);
-  if (!parsed || !("url" in parsed)) return null;
-  return parsed;
+  let pos = from;
+  while (pos < line.length) {
+    const open = line.indexOf("[", pos);
+    if (open < 0) return null;
+    const afterImage = skipIndexAfterMdImageBracket(line, open);
+    if (afterImage != null) {
+      pos = afterImage;
+      continue;
+    }
+    const tok = tryLexLinkAt(line, open);
+    if (!tok) {
+      pos = open + 1;
+      continue;
+    }
+    const parsed = parsedFromMarkedLink(tok, open);
+    if (!parsed || !("url" in parsed)) {
+      pos = open + 1;
+      continue;
+    }
+    return parsed;
+  }
+  return null;
 }
 
 export type NextMdLinkScan =
   | { kind: "internal"; link: ParsedMdInternalLink }
   | { kind: "external"; link: ParsedMdExternalLink };
+
+export type ParsedMdStandaloneImage = {
+  full: string;
+  index: number;
+  alt: string;
+  url: string;
+  title?: string;
+};
+
+export type NextMdStripToken =
+  | NextMdLinkScan
+  | { kind: "image"; image: ParsedMdStandaloneImage };
+
+function parsedStandaloneImageAt(
+  line: string,
+  bang: number,
+): ParsedMdStandaloneImage | null {
+  const img = tryLexImageAt(line, bang);
+  if (!img) return null;
+  const url = (img.href ?? "").trim();
+  if (!url) return null;
+  return {
+    full: img.raw,
+    index: bang,
+    alt: img.text ?? "",
+    url,
+    title: img.title?.trim() || undefined,
+  };
+}
 
 export function scanNextMdLinkAt(
   line: string,
@@ -344,6 +443,11 @@ export function scanNextMdLinkAt(
   while (pos < line.length) {
     const open = line.indexOf("[", pos);
     if (open < 0) return null;
+    const afterImage = skipIndexAfterMdImageBracket(line, open);
+    if (afterImage != null) {
+      pos = afterImage;
+      continue;
+    }
     const tok = tryLexLinkAt(line, open);
     if (tok) {
       const parsed = parsedFromMarkedLink(tok, open);
@@ -354,6 +458,48 @@ export function scanNextMdLinkAt(
       }
     }
     pos = open + 1;
+  }
+  return null;
+}
+
+/** 内/外链或独立 `![alt](url)`（`[![icon](u)](#f)` 优先作链接） */
+export function scanNextMdStripTokenAt(
+  line: string,
+  from: number,
+): NextMdStripToken | null {
+  let pos = from;
+  while (pos < line.length) {
+    const bang = line.indexOf("![", pos);
+    const open = line.indexOf("[", pos);
+    if (open < 0 && bang < 0) return null;
+
+    const linkFirst = open >= 0 && (bang < 0 || open < bang);
+    if (linkFirst) {
+      const afterImage = skipIndexAfterMdImageBracket(line, open);
+      if (afterImage != null) {
+        pos = afterImage;
+        continue;
+      }
+      const tok = tryLexLinkAt(line, open);
+      if (tok) {
+        const parsed = parsedFromMarkedLink(tok, open);
+        if (parsed) {
+          return "fragment" in parsed
+            ? { kind: "internal", link: parsed }
+            : { kind: "external", link: parsed };
+        }
+      }
+      pos = open + 1;
+      continue;
+    }
+
+    if (bang < 0) return null;
+    const image = parsedStandaloneImageAt(line, bang);
+    if (!image) {
+      pos = bang + 2;
+      continue;
+    }
+    return { kind: "image", image };
   }
   return null;
 }
@@ -380,8 +526,14 @@ export function stripMdLinksFromLine(line: string): string {
   let last = 0;
   let from = 0;
   while (from < line.length) {
-    const hit = scanNextMdLinkAt(line, from);
+    const hit = scanNextMdStripTokenAt(line, from);
     if (!hit) break;
+    if (hit.kind === "image") {
+      result += line.slice(last, hit.image.index);
+      last = hit.image.index + hit.image.full.length;
+      from = last;
+      continue;
+    }
     const { link } = hit;
     result += line.slice(last, link.index);
     last = link.index + link.full.length;
@@ -403,4 +555,12 @@ export function visibleTextForMdLinkLabel(
     return MD_LINK_EMPTY_PLACEHOLDER;
   }
   return label.length > 0 ? label : MD_LINK_EMPTY_PLACEHOLDER;
+}
+
+/** 整行仅一处独立 `![…](…)`（非 `[![](icon)](#frag)`），留给块级插图 View Zone */
+export function isExclusiveBlockMarkdownImageLine(line: string): boolean {
+  const trimmed = line.replace(/<span[^>]*><\/span>/gi, "").trim();
+  if (!trimmed.startsWith("![")) return false;
+  const img = tryLexImageAt(trimmed, 0);
+  return Boolean(img && img.raw === trimmed);
 }

@@ -55,10 +55,17 @@ function createFindBookSettingsStore() {
   const monacoAdvancedWrapping = ref(initial.monacoAdvancedWrapping);
   const monacoCjkWrapOptimize = ref(initial.monacoCjkWrapOptimize);
   const monacoSmoothScrolling = ref(initial.monacoSmoothScrolling);
+  const scrollbarTrackBehavior = ref(initial.scrollbarTrackBehavior);
   const mouseWheelScrollSensitivity = ref(initial.mouseWheelScrollSensitivity);
   const fastScrollSensitivity = ref(initial.fastScrollSensitivity);
   const stickyChapterTitleEnabled = ref(initial.stickyChapterTitleEnabled);
   const readerClickMode = ref(initial.readerClickMode);
+  const readingRulerEnabled = ref(initial.readingRulerEnabled);
+  const readingRulerFocusLines = ref(initial.readingRulerFocusLines);
+  const readingRulerDimOpacity = ref(initial.readingRulerDimOpacity);
+  const readingRulerDimStickyTitle = ref(initial.readingRulerDimStickyTitle);
+  const readingRulerTransitionEnabled = ref(initial.readingRulerTransitionEnabled);
+  const markdownImageHeightPx = ref(initial.markdownImageHeightPx);
   const chapterNavToolbarEnabled = ref(initial.chapterNavToolbarEnabled);
   const findBookChapterAdvanceEnabled = ref(initial.findBookChapterAdvanceEnabled);
   const readerEditShowLineNumbers = ref(initial.readerEditShowLineNumbers);
@@ -118,10 +125,17 @@ function createFindBookSettingsStore() {
       monacoAdvancedWrapping: monacoAdvancedWrapping.value,
       monacoCjkWrapOptimize: monacoCjkWrapOptimize.value,
       monacoSmoothScrolling: monacoSmoothScrolling.value,
+      scrollbarTrackBehavior: scrollbarTrackBehavior.value,
       mouseWheelScrollSensitivity: mouseWheelScrollSensitivity.value,
       fastScrollSensitivity: fastScrollSensitivity.value,
       stickyChapterTitleEnabled: stickyChapterTitleEnabled.value,
       readerClickMode: readerClickMode.value,
+      readingRulerEnabled: readingRulerEnabled.value,
+      readingRulerFocusLines: readingRulerFocusLines.value,
+      readingRulerDimOpacity: readingRulerDimOpacity.value,
+      readingRulerDimStickyTitle: readingRulerDimStickyTitle.value,
+      readingRulerTransitionEnabled: readingRulerTransitionEnabled.value,
+      markdownImageHeightPx: markdownImageHeightPx.value,
       chapterNavToolbarEnabled: chapterNavToolbarEnabled.value,
       findBookChapterAdvanceEnabled: findBookChapterAdvanceEnabled.value,
       readerEditShowLineNumbers: readerEditShowLineNumbers.value,
@@ -201,10 +215,17 @@ function createFindBookSettingsStore() {
     monacoAdvancedWrapping.value = shared.monacoAdvancedWrapping;
     monacoCjkWrapOptimize.value = shared.monacoCjkWrapOptimize;
     monacoSmoothScrolling.value = shared.monacoSmoothScrolling;
+    scrollbarTrackBehavior.value = shared.scrollbarTrackBehavior;
     mouseWheelScrollSensitivity.value = shared.mouseWheelScrollSensitivity;
     fastScrollSensitivity.value = shared.fastScrollSensitivity;
     stickyChapterTitleEnabled.value = shared.stickyChapterTitleEnabled;
     readerClickMode.value = shared.readerClickMode;
+    readingRulerEnabled.value = shared.readingRulerEnabled;
+    readingRulerFocusLines.value = shared.readingRulerFocusLines;
+    readingRulerDimOpacity.value = shared.readingRulerDimOpacity;
+    readingRulerDimStickyTitle.value = shared.readingRulerDimStickyTitle;
+    readingRulerTransitionEnabled.value = shared.readingRulerTransitionEnabled;
+    markdownImageHeightPx.value = shared.markdownImageHeightPx;
     chapterNavToolbarEnabled.value = shared.chapterNavToolbarEnabled;
     readerEditShowLineNumbers.value = shared.readerEditShowLineNumbers;
     readerEditMinimap.value = shared.readerEditMinimap;
@@ -286,10 +307,17 @@ function createFindBookSettingsStore() {
     monacoAdvancedWrapping,
     monacoCjkWrapOptimize,
     monacoSmoothScrolling,
+    scrollbarTrackBehavior,
     mouseWheelScrollSensitivity,
     fastScrollSensitivity,
     stickyChapterTitleEnabled,
     readerClickMode,
+    readingRulerEnabled,
+    readingRulerFocusLines,
+    readingRulerDimOpacity,
+    readingRulerDimStickyTitle,
+    readingRulerTransitionEnabled,
+    markdownImageHeightPx,
     chapterNavToolbarEnabled,
     findBookChapterAdvanceEnabled,
     readerEditShowLineNumbers,

@@ -44,10 +44,17 @@ export const WINDOW_LOCAL_MAIN_SETTING_KEYS: ReadonlySet<string> = new Set([
   "monacoAdvancedWrapping",
   "monacoCjkWrapOptimize",
   "monacoSmoothScrolling",
+  "scrollbarTrackBehavior",
   "mouseWheelScrollSensitivity",
   "fastScrollSensitivity",
   "stickyChapterTitleEnabled",
   "readerClickMode",
+  "readingRulerEnabled",
+  "readingRulerFocusLines",
+  "readingRulerDimOpacity",
+  "readingRulerDimStickyTitle",
+  "readingRulerTransitionEnabled",
+  "markdownImageHeightPx",
   "chapterNavToolbarEnabled",
   "readerEditShowLineNumbers",
   "readerEditMinimap",
@@ -121,6 +128,8 @@ export function mergeLocalPatchOntoDiskSettings(options: {
   delete next.readerPaletteColorEnabledOverridesLight;
   delete next.readerPaletteColorEnabledOverridesDark;
   delete next.readerPaletteSelectedPresetId;
+  delete next.readerPaletteOverridesLight;
+  delete next.readerPaletteOverridesDark;
 
   return { next, writtenKeys };
 }

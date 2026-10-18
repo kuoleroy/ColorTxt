@@ -16,7 +16,6 @@ export {
   mergeReaderPaletteColorEnabled,
   mergeReaderSurfacePalette,
   overridesFromColorEnabled,
-  overridesFromFullPalette,
   parseReaderPaletteColorEnabledOverrides,
   parseReaderPaletteColorEnabledOverridesFromPersisted,
   parseReaderPaletteOverrides,
@@ -27,6 +26,22 @@ export {
   READER_SURFACE_TABLE_ROWS,
   resolveEffectiveReaderPalette,
 } from "./readerPalette";
+
+export type {
+  ReaderBackgroundBlend,
+  ReaderBackgroundPosition,
+  ReaderBackgroundSize,
+  ReaderBackgroundState,
+  ReaderCustomBackground,
+} from "./readerBackground";
+export {
+  applyReaderBackgroundToDocument,
+  applyReaderBackgroundForPalettes,
+  cloneReaderBackgroundState,
+  defaultReaderBackgroundState,
+  parseReaderBackgroundState,
+  serializeReaderBackgroundState,
+} from "./readerBackground";
 
 export {
   APP_DISPLAY_NAME,
@@ -85,6 +100,17 @@ export const persistedSettingsChangedEvent = "colortxt:persisted-settings-change
 /** 「书包密码」弹框「显示密码」勾选（`"1"` / 其它） */
 export const bookPackPromptShowPasswordKey =
   "colorTxt.ui.bookPackPromptShowPassword";
+/** 系统字体列表：区分字重（`"1"`）/ 字体族（其它） */
+export const fontPickerDistinguishWeightsKey =
+  "colorTxt.ui.fontPickerDistinguishWeights";
+/** 「重置当前页」等恢复默认时派发，FontPicker 收听后回到「字体族」 */
+export const fontPickerListModeResetEvent =
+  "colortxt:font-picker-list-mode-reset";
+/**
+ * 字重别名 @font-face 的 pin 缓存（JSON：`cssFamily → { locals, filePath? }`）。
+ * 启动时只恢复缓存，避免全量枚举系统字体。
+ */
+export const systemFontFacePinsKey = "colorTxt.ui.systemFontFacePins";
 export const sessionKey = "colorTxt.session";
 export const fileListKey = "colorTxt.file.list";
 export const recentFilesKey = "colorTxt.recent.files";
@@ -235,6 +261,39 @@ export const defaultMonacoAdvancedWrapping = false;
 export const defaultMonacoCjkWrapOptimize = true;
 /** Monaco 阅读区：滚轮/跳转等是否使用平滑滚动动画 */
 export const defaultMonacoSmoothScrolling = true;
+/**
+ * 只读时点击滚动条轨道的行为（编辑 / Diff 预览始终为跳转）。
+ * - `disabled`：拦截轨道点击（仍可拖滑块）
+ * - `page`：与空格 / PageUp·Down 同一套 `scrollByPageStep`（粘性条重叠完整行）
+ * - `jump`：按点击位置比例跳转（Monaco 默认）
+ */
+export type ScrollbarTrackBehavior = "disabled" | "page" | "jump";
+
+export const SCROLLBAR_TRACK_BEHAVIOR_OPTIONS: {
+  id: ScrollbarTrackBehavior;
+  label: string;
+}[] = [
+  { id: "disabled", label: "禁用" },
+  { id: "page", label: "翻页" },
+  { id: "jump", label: "跳转" },
+];
+
+export const defaultScrollbarTrackBehavior: ScrollbarTrackBehavior = "page";
+
+/** 解析设置值；兼容旧布尔键 `disableScrollbarTrackJump`（true→禁用，false→跳转） */
+export function parseScrollbarTrackBehavior(
+  value: unknown,
+  legacyDisableTrackJump?: unknown,
+): ScrollbarTrackBehavior {
+  if (value === "disabled" || value === "page" || value === "jump") {
+    return value;
+  }
+  if (typeof legacyDisableTrackJump === "boolean") {
+    return legacyDisableTrackJump ? "disabled" : "jump";
+  }
+  return defaultScrollbarTrackBehavior;
+}
+
 /** Monaco `mouseWheelScrollSensitivity`：滚轮 delta 倍率 */
 export const defaultMouseWheelScrollSensitivity = 1;
 export const minMouseWheelScrollSensitivity = 0.1;
@@ -267,10 +326,66 @@ export const defaultStickyChapterTitleEnabled = true;
  * 仅只读阅读生效；编辑模式始终可选。
  */
 export const defaultReaderClickMode = false;
+
+/** 阅读尺：聚焦视觉行、淡化其余行（默认关闭） */
+export const defaultReadingRulerEnabled = false;
+export const defaultReadingRulerFocusLines = 1;
+export const minReadingRulerFocusLines = 1;
+export const maxReadingRulerFocusLines = 10;
+export const defaultReadingRulerDimOpacity = 0.2;
+export const minReadingRulerDimOpacity = 0;
+export const maxReadingRulerDimOpacity = 1;
+export const readingRulerFocusLinesStep = 1;
+export const readingRulerDimOpacityStep = 0.05;
+/** 阅读尺开启时是否淡化顶部粘性章节标题（默认淡化） */
+export const defaultReadingRulerDimStickyTitle = true;
+/** 阅读尺焦点行切换时的过渡动画（默认开启） */
+export const defaultReadingRulerTransitionEnabled = true;
+
+export function clampReadingRulerFocusLines(n: number): number {
+  if (!Number.isFinite(n)) return defaultReadingRulerFocusLines;
+  return Math.min(
+    maxReadingRulerFocusLines,
+    Math.max(minReadingRulerFocusLines, Math.round(n)),
+  );
+}
+
+export function clampReadingRulerDimOpacity(n: number): number {
+  if (!Number.isFinite(n)) return defaultReadingRulerDimOpacity;
+  const stepped =
+    Math.round(n / readingRulerDimOpacityStep) * readingRulerDimOpacityStep;
+  return Math.min(
+    maxReadingRulerDimOpacity,
+    Math.max(minReadingRulerDimOpacity, Number(stepped.toFixed(2))),
+  );
+}
+
+export const readingRulerButtonTitle =
+  "阅读尺\n\n适合注意力不容易集中的人，聚焦阅读行，淡化其他行";
+
+/** Markdown 块级插图 ViewZone 内容高度（px）；不含底部段间距 */
+export const defaultMarkdownImageHeightPx = 100;
+export const minMarkdownImageHeightPx = 50;
+export const maxMarkdownImageHeightPx = 1000;
+export const markdownImageHeightPxStep = 50;
+
+export function clampMarkdownImageHeightPx(px: number): number {
+  if (!Number.isFinite(px)) return defaultMarkdownImageHeightPx;
+  const stepped =
+    Math.round(px / markdownImageHeightPxStep) * markdownImageHeightPxStep;
+  return Math.max(
+    minMarkdownImageHeightPx,
+    Math.min(maxMarkdownImageHeightPx, stepped),
+  );
+}
 export const readerSelectModeButtonTitle =
   "当前为「可选模式」，点击切换「点击模式」\n\n可选模式：可选中文本进行标记、记笔记等操作\n点击模式：左键下一屏，右键上一屏，按下可拖动\n\n按住 Alt 可临时切换模式";
 export const readerClickModeButtonTitle =
   "当前为「点击模式」，点击切换「可选模式」\n\n可选模式：可选中文本进行标记、记笔记等操作\n点击模式：左键下一屏，右键上一屏，按下可拖动\n\n按住 Alt 可临时切换模式";
+export const readerSelectModeButtonTitleWithRuler =
+  "当前为「可选模式（阅读尺）」，点击切换「点击模式（阅读尺）」\n\n可选模式（阅读尺）：可选中文本进行标记、记笔记等操作\n点击模式（阅读尺）：左键按聚焦行数下移阅读尺，右键按聚焦行数上移阅读尺；按下可拖动\n\n按住 Alt 可临时切换模式";
+export const readerClickModeButtonTitleWithRuler =
+  "当前为「点击模式（阅读尺）」，点击切换「可选模式（阅读尺）」\n\n可选模式（阅读尺）：可选中文本进行标记、记笔记等操作\n点击模式（阅读尺）：左键按聚焦行数下移阅读尺，右键按聚焦行数上移阅读尺；按下可拖动\n\n按住 Alt 可临时切换模式";
 /** 主界面阅读区底部「上一章 / 下一章」工具栏（默认关闭） */
 export const defaultChapterNavToolbarEnabled = false;
 /** 编辑模式下 Monaco 是否显示行号（只读模式始终关闭） */

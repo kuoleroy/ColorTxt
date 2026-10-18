@@ -24,8 +24,8 @@ import { appLoadingModel } from "../services/appLoading";
 
 /** 全屏下鼠标静止超过该时间后隐藏光标 */
 const FULLSCREEN_CURSOR_HIDE_IDLE_MS = 2000;
-const FULLSCREEN_TIP_ENTER_MSG = "按 2 次 ESC 退出全屏";
-const FULLSCREEN_TIP_CONFIRM_MSG = "再按 1 次 ESC 退出全屏";
+const FULLSCREEN_TIP_ENTER_MSG = "按 2 次 Esc 退出全屏";
+const FULLSCREEN_TIP_CONFIRM_MSG = "再按 1 次 Esc 退出全屏";
 /** 连按两次 Esc 退出全屏的确认窗口 */
 const EXIT_FULLSCREEN_ESC_CONFIRM_MS = 2000;
 
@@ -61,15 +61,21 @@ function nodeIsUnderFullscreenPanel(panel: HTMLElement, start: Node | null) {
  * - `document` mousemove：仅在对应边缘「感应区」且面板未显示、且未按下鼠标按键时唤起；已显示时若指针已不在该面板上则收起；有蒙版弹层（相对挂载时多出来的模态 / 灯箱 / 加载蒙层）时不唤起，并收起已浮出的顶栏/底栏/侧栏；
  * - 面板根节点 `@mouseleave`：自动隐藏 chrome 且已显示时收起（与真实命中区域一致）；
  * - 指针离开窗口（`relatedTarget == null`）：收起浮层（快速擦过边缘移出窗口时可能从未进入面板，不会收到面板 mouseleave）；
+ *   输入法合成中、或焦点仍在浮层输入框内时不收起（候选词弹框是原生窗口，会出现在指针下方并触发同样的 mouseout）；
  * - 有可点外关闭的弹出菜单时：移出面板不收起；菜单关掉后若指针已不在面板上再收起；
  * - `.layout` 捕获阶段 `pointerdown`：收起顶栏/底栏/侧栏（点击落在已展开侧栏内除外；须捕获以便点击模式在阅读区截断冒泡前仍能收起）；
  * - 快捷键等非边缘唤起侧栏（`revealFullscreenSidebar`）：指针尚未进入侧栏前，mousemove 不因「不在侧栏上」而收起（点阅读区仍收起）；
+ * - 全屏 / 极简：指针静止约 2 秒后隐藏系统光标（顶/底/侧栏浮出或拖侧栏时不藏；**编辑模式光标常显**）；
  * - Esc：输入框聚焦时只失焦（入口 `escapeBlurTextField` 捕获，含菜单 / 蒙版内）；再关蒙版与弹出菜单；再收浮动顶/底/侧栏；全屏再连按两次才退出。
  */
 export function useAppReaderChrome(deps: {
   readerRef: ReaderRef;
   /** 全屏侧栏：Teleport 浮层打开（文件列表下拉、AI 助手历史/导出/模型菜单、header「更多」等）；为真时移出侧栏不立刻收起 */
   fullscreenSidebarPopoversSuppressCollapse: Ref<boolean>;
+  /** 编辑模式光标常显，不走空闲隐藏 */
+  readerEditMode: Ref<boolean>;
+  /** 应用内退出全屏前采锚（macOS 过渡动画会打乱视口） */
+  prepareFullscreenExitViewportPreserve?: () => void;
 }) {
   const isFullscreenView = ref(false);
   const isMinimalistView = ref(defaultIsMinimalistView);
@@ -130,6 +136,7 @@ export function useAppReaderChrome(deps: {
     clearFullscreenCursorHideTimer();
     if (
       !chromeAutoHide.value ||
+      deps.readerEditMode.value ||
       resizingSidebar.value ||
       anyFullscreenBarVisible()
     ) {
@@ -141,10 +148,14 @@ export function useAppReaderChrome(deps: {
     }, FULLSCREEN_CURSOR_HIDE_IDLE_MS);
   }
 
-  /** 全屏 / 极简下指针移动时调用：显示光标并重新开始空闲计时 */
+  /** 全屏 / 极简下指针移动时调用：显示光标并重新开始空闲计时（编辑模式不藏） */
   function bumpFullscreenCursorIdle() {
     if (!chromeAutoHide.value || resizingSidebar.value) return;
     fullscreenCursorHidden.value = false;
+    if (deps.readerEditMode.value) {
+      clearFullscreenCursorHideTimer();
+      return;
+    }
     armFullscreenCursorHideTimer();
   }
 
@@ -152,13 +163,14 @@ export function useAppReaderChrome(deps: {
     () =>
       [
         chromeAutoHide.value,
+        deps.readerEditMode.value,
         resizingSidebar.value,
         showFullscreenHeader.value,
         showFullscreenFooter.value,
         showFullscreenSidebar.value,
       ] as const,
-    ([hidden, rs, header, footer, sidebar]) => {
-      if (!hidden) {
+    ([hidden, edit, rs, header, footer, sidebar]) => {
+      if (!hidden || edit) {
         clearFullscreenCursorHideTimer();
         fullscreenCursorHidden.value = false;
         return;
@@ -220,6 +232,7 @@ export function useAppReaderChrome(deps: {
     }
 
     try {
+      deps.prepareFullscreenExitViewportPreserve?.();
       await window.colorTxt.setFullscreen(false);
     } catch {
       // ignore; main-process fullscreen event will handle UI sync if possible
@@ -227,6 +240,7 @@ export function useAppReaderChrome(deps: {
   }
 
   function toggleMinimalistView() {
+    if (isFullscreenView.value) return;
     isMinimalistView.value = !isMinimalistView.value;
   }
 
@@ -314,6 +328,65 @@ export function useAppReaderChrome(deps: {
    * mousemove「不在侧栏上」而收起。进入后恢复边缘感应那套离开即收。
    */
   let stickyFullscreenSidebarUntilPointerEnters = false;
+
+  /** IME 候选窗为原生窗口，出现在指针下会 mouseout relatedTarget=null，看起来像离开网页 */
+  let imeComposing = false;
+
+  function onImeCompositionStart() {
+    imeComposing = true;
+  }
+
+  function onImeCompositionEnd() {
+    imeComposing = false;
+  }
+
+  function isTypingFieldElement(el: EventTarget | null): el is HTMLElement {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.isContentEditable) return true;
+    const tag = el.tagName;
+    if (tag === "TEXTAREA") return true;
+    if (tag !== "INPUT") return false;
+    const type = ((el as HTMLInputElement).type || "text").toLowerCase();
+    return (
+      type !== "button" &&
+      type !== "checkbox" &&
+      type !== "radio" &&
+      type !== "file" &&
+      type !== "submit" &&
+      type !== "reset" &&
+      type !== "hidden" &&
+      type !== "image" &&
+      type !== "range" &&
+      type !== "color"
+    );
+  }
+
+  function focusedTypingInFloatingChrome(): boolean {
+    const el = document.activeElement;
+    if (!isTypingFieldElement(el)) return false;
+    if (showFullscreenHeader.value) {
+      const header = fullscreenHeaderOverlayRef.value;
+      if (header && nodeIsUnderFullscreenPanel(header, el)) return true;
+      if (nodeIsUnderFullscreenHeaderFloat(el)) return true;
+    }
+    if (showFullscreenSidebar.value) {
+      const sidebar = fullscreenSidebarOverlayRef.value;
+      if (sidebar && nodeIsUnderFullscreenPanel(sidebar, el)) return true;
+      if (nodeIsUnderFullscreenSidebarFloat(el)) return true;
+    }
+    if (showFullscreenFooter.value) {
+      const footer = fullscreenFooterOverlayRef.value;
+      if (footer && nodeIsUnderFullscreenPanel(footer, el)) return true;
+    }
+    return false;
+  }
+
+  /** 合成中，或「离开网页」且焦点仍在浮层输入框（IME 候选窗盖住指针） */
+  function chromeCollapseBlockedByIme(ev?: MouseEvent): boolean {
+    if (imeComposing) return true;
+    if (ev && ev.relatedTarget != null) return false;
+    return focusedTypingInFloatingChrome();
+  }
 
   function pinFullscreenSidebarUntilPointerEnters() {
     stickyFullscreenSidebarUntilPointerEnters = true;
@@ -410,6 +483,7 @@ export function useAppReaderChrome(deps: {
     if (resizingSidebar.value) return;
     if (deps.fullscreenSidebarPopoversSuppressCollapse.value) return;
     const top = document.elementFromPoint(clientX, clientY);
+    if (imeComposing || (!top && focusedTypingInFloatingChrome())) return;
     const sidebar = fullscreenSidebarOverlayRef.value;
     const overSidebar = Boolean(
       (top && nodeIsUnderFullscreenSidebarFloat(top)) ||
@@ -428,6 +502,7 @@ export function useAppReaderChrome(deps: {
     if (resizingSidebar.value) return;
     if (hasDismissibleOverlay()) return;
     if (deps.fullscreenSidebarPopoversSuppressCollapse.value) return;
+    if (chromeCollapseBlockedByIme(ev)) return;
     const rt = ev.relatedTarget;
     if (rt instanceof Node && nodeIsUnderFullscreenSidebarFloat(rt)) return;
     const { clientX, clientY } = ev;
@@ -469,6 +544,7 @@ export function useAppReaderChrome(deps: {
   ) {
     if (!chromeAutoHide.value || !showFullscreenHeader.value) return;
     const top = document.elementFromPoint(clientX, clientY);
+    if (imeComposing || (!top && focusedTypingInFloatingChrome())) return;
     if (top && nodeIsUnderFullscreenHeaderFloat(top)) return;
     const header = fullscreenHeaderOverlayRef.value;
     if (header && top && nodeIsUnderFullscreenPanel(header, top)) return;
@@ -504,6 +580,7 @@ export function useAppReaderChrome(deps: {
   function onFullscreenHeaderMouseLeave(ev: MouseEvent) {
     if (!chromeAutoHide.value) return;
     if (hasDismissibleOverlay()) return;
+    if (chromeCollapseBlockedByIme(ev)) return;
     const rt = ev.relatedTarget;
     if (rt instanceof Node && nodeIsUnderFullscreenHeaderFloat(rt)) return;
     const { clientX, clientY } = ev;
@@ -541,6 +618,7 @@ export function useAppReaderChrome(deps: {
   ) {
     if (!chromeAutoHide.value || !showFullscreenFooter.value) return;
     const top = document.elementFromPoint(clientX, clientY);
+    if (imeComposing || (!top && focusedTypingInFloatingChrome())) return;
     const footer = fullscreenFooterOverlayRef.value;
     if (footer && top && nodeIsUnderFullscreenPanel(footer, top)) return;
     showFullscreenFooter.value = false;
@@ -569,6 +647,7 @@ export function useAppReaderChrome(deps: {
     if (hasDismissibleOverlay()) return;
     if (resizingSidebar.value) return;
     if (ev.relatedTarget != null) return;
+    if (chromeCollapseBlockedByIme(ev)) return;
     if (showFullscreenHeader.value) {
       collapseFullscreenHeaderAndCloseFindIfRevealed();
     }
@@ -576,9 +655,10 @@ export function useAppReaderChrome(deps: {
     showFullscreenSidebar.value = false;
   }
 
-  function onFullscreenFooterMouseLeave() {
+  function onFullscreenFooterMouseLeave(ev: MouseEvent) {
     if (!chromeAutoHide.value) return;
     if (hasDismissibleOverlay()) return;
+    if (chromeCollapseBlockedByIme(ev)) return;
     showFullscreenFooter.value = false;
   }
 
@@ -784,12 +864,20 @@ export function useAppReaderChrome(deps: {
       }
     });
     document.addEventListener("mouseout", onDocumentMouseOutWindow);
+    document.addEventListener("compositionstart", onImeCompositionStart, true);
+    document.addEventListener("compositionend", onImeCompositionEnd, true);
   });
 
   onBeforeUnmount(() => {
     unsubModalStack?.();
     unsubModalStack = null;
     document.removeEventListener("mouseout", onDocumentMouseOutWindow);
+    document.removeEventListener(
+      "compositionstart",
+      onImeCompositionStart,
+      true,
+    );
+    document.removeEventListener("compositionend", onImeCompositionEnd, true);
     clearFullscreenTipTimers();
     clearFullscreenCursorHideTimer();
     clearExitFullscreenEscArm();

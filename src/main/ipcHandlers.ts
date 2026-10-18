@@ -20,8 +20,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { getFonts } from "font-list";
+import {
+  familyNamesToRawFaces,
+  mergeLegacyFamilyNames,
+  type RawSystemFontFace,
+} from "@shared/systemFontFace";
+import { listRawSystemFontFaces } from "./systemFontFaces";
 import iconv from "iconv-lite";
 import { detectTextFileEncoding } from "./detectTextEncoding";
 import { EBOOK_DOT_EXTENSIONS } from "@shared/ebookExtensions";
@@ -64,6 +70,11 @@ import { registerBookSourceIpcHandlers } from "./bookSource/registerBookSourceIp
 import { registerWebDavIpcHandlers } from "./webdav/registerWebDavIpc";
 import { registerDictionaryIpcHandlers } from "./dictionary/registerDictionaryIpc";
 import { registerTranslationIpcHandlers } from "./translation/registerTranslationIpc";
+import { registerReaderBackgroundIpc } from "./readerBackgroundIpc";
+import { registerEyedropperIpc } from "./eyedropper";
+import { registerStealthReaderIpc } from "./stealthReader";
+import { registerStealthSettingsIpc, setStealthSettingsClosedHandler } from "./stealthSettingsWindow";
+import { resolveTerminalDefaultFontFace } from "./terminalFont";
 import { createFindBookDesktopShortcut } from "./findBookLaunch";
 import {
   focusOrOpenFindBookWindow,
@@ -91,7 +102,47 @@ type RegisterMainIpcHandlersOptions = {
   mainWindowFocusState: { lastId: number | null };
 };
 
-let cachedSystemFonts: string[] | null = null;
+let cachedSystemFonts: RawSystemFontFace[] | null = null;
+
+const FONT_FILE_URL_MAP_CONCURRENCY = 24;
+
+/** Electron 禁止渲染进程 file:// 加载字体，改为 colortxt-local:// */
+async function mapFontFileUrlsForRenderer(
+  faces: RawSystemFontFace[],
+): Promise<RawSystemFontFace[]> {
+  const out: RawSystemFontFace[] = new Array(faces.length);
+  let next = 0;
+
+  async function mapOne(face: RawSystemFontFace): Promise<RawSystemFontFace> {
+    const rawUrl = face.fileUrl?.trim();
+    if (!rawUrl || !/^file:/i.test(rawUrl)) return face;
+    try {
+      const absPath = fileURLToPath(rawUrl);
+      const mapped = await registerLocalFileForColortxtUrl(absPath);
+      if (mapped) {
+        return { ...face, fileUrl: mapped, filePath: absPath };
+      }
+      const { fileUrl: _drop, ...rest } = face;
+      return { ...rest, filePath: absPath };
+    } catch {
+      const { fileUrl: _drop, ...rest } = face;
+      return rest;
+    }
+  }
+
+  async function worker(): Promise<void> {
+    while (true) {
+      const i = next++;
+      if (i >= faces.length) return;
+      out[i] = await mapOne(faces[i]!);
+    }
+  }
+
+  const workers = Math.min(FONT_FILE_URL_MAP_CONCURRENCY, faces.length);
+  if (workers <= 0) return [];
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return out;
+}
 
 /**
  * 迭代遍历子目录，避免符号链接 / 目录联接成环导致递归栈溢出；
@@ -764,20 +815,68 @@ export function registerMainIpcHandlers(
     return { dirPath, files };
   });
 
-  ipcMain.handle("fonts:listSystemFonts", async () => {
-    if (cachedSystemFonts) return cachedSystemFonts;
+  ipcMain.handle(
+    "fonts:listSystemFonts",
+    async (_evt, opts?: { force?: boolean }) => {
+      if (
+        !opts?.force &&
+        cachedSystemFonts &&
+        cachedSystemFonts.length > 0
+      ) {
+        return cachedSystemFonts;
+      }
+      if (opts?.force) cachedSystemFonts = null;
 
+      try {
+        const faces = await listRawSystemFontFaces();
+        // font-list 能看到 WPF 常漏掉的 GDI 中文字体（方正 / 华康等）
+        let legacyNames: string[] = [];
+        try {
+          legacyNames = await getFonts({ disableQuoting: true });
+        } catch (err) {
+          console.warn("[fonts] getFonts fallback failed", err);
+        }
+        const merged =
+          faces.length > 0
+            ? mergeLegacyFamilyNames(faces, legacyNames)
+            : familyNamesToRawFaces(legacyNames);
+        if (merged.length === 0) return [];
+        cachedSystemFonts = await mapFontFileUrlsForRenderer(merged);
+        return cachedSystemFonts;
+      } catch (err) {
+        console.warn("[fonts] listSystemFonts failed", err);
+        return [];
+      }
+    },
+  );
+
+  ipcMain.handle("fonts:getTerminalDefaultFace", async () => {
     try {
-      const fonts = await getFonts({ disableQuoting: true });
-      cachedSystemFonts = Array.from(new Set(fonts)).sort((a, b) =>
-        a.localeCompare(b, "zh-Hans-CN"),
-      );
+      return await resolveTerminalDefaultFontFace();
     } catch {
-      cachedSystemFonts = [];
+      return null;
     }
-
-    return cachedSystemFonts;
   });
+
+  /** 重启后把 pin 缓存里的绝对路径重新注册为 colortxt-local URL */
+  ipcMain.handle(
+    "fonts:registerFontFilePaths",
+    async (_evt, paths: unknown) => {
+      const list = Array.isArray(paths)
+        ? paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
+        : [];
+      const out: Record<string, string> = {};
+      for (const raw of list) {
+        try {
+          const mapped = await registerLocalFileForColortxtUrl(raw.trim());
+          if (mapped) out[raw.trim()] = mapped;
+        } catch {
+          /* skip missing files */
+        }
+      }
+      return out;
+    },
+  );
 
   ipcMain.on("window:setTitle", (evt, title: string) => {
     const win = BrowserWindow.fromWebContents(evt.sender);
@@ -789,6 +888,12 @@ export function registerMainIpcHandlers(
     if (!win) return false;
     win.setFullScreen(Boolean(value));
     return win.isFullScreen();
+  });
+
+  ipcMain.handle("window:getContentBounds", (evt) => {
+    const win = BrowserWindow.fromWebContents(evt.sender);
+    if (!win || win.isDestroyed()) return null;
+    return win.getContentBounds();
   });
 
   ipcMain.handle("shortcut:getGlobalToggle", () => {
@@ -962,7 +1067,7 @@ export function registerMainIpcHandlers(
         typeof o.pitch === "number" && Number.isFinite(o.pitch) ? o.pitch : 1;
       const req: VoiceReadEdgeTtsRequest = { text, voice, lang, rate, pitch };
       try {
-        const mp3 = await synthesizeEdgeTtsMp3(req);
+        const { data: mp3 } = await synthesizeEdgeTtsMp3(req);
         return { ok: true, mp3 };
       } catch (e) {
         return {
@@ -1071,4 +1176,11 @@ function unknownQuoteAttributions(
   registerWebDavIpcHandlers();
   registerDictionaryIpcHandlers();
   registerTranslationIpcHandlers();
+  registerReaderBackgroundIpc();
+  registerEyedropperIpc();
+  registerStealthReaderIpc();
+  setStealthSettingsClosedHandler(() => {
+    resumeGlobalShortcutsAfterRecording();
+  });
+  registerStealthSettingsIpc();
 }

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import IconButton from "./IconButton.vue";
-import SidebarViewButton from "./SidebarViewButton.vue";
+import MinimalistViewButton from "./MinimalistViewButton.vue";
 import MoreMenu from "./MoreMenu.vue";
 import HeaderFontToolbar from "./HeaderFontToolbar.vue";
 import HeaderFormatToolbar from "./HeaderFormatToolbar.vue";
 import { useAppHeaderLayout } from "../composables/useAppHeaderLayout";
 import { icons } from "../icons";
 import {
+  readingRulerButtonTitle,
   readerClickModeButtonTitle,
+  readerClickModeButtonTitleWithRuler,
   readerSelectModeButtonTitle,
+  readerSelectModeButtonTitleWithRuler,
 } from "../constants/appUi";
 import type { ShortcutBindingMap } from "../services/shortcutRegistry";
 import { titleWithShortcut } from "../services/shortcutUtils";
@@ -24,7 +27,6 @@ export type RecentFileItem = { path: string; progress?: number };
 const props = withDefaults(
   defineProps<{
     currentTheme: string;
-    showSidebar: boolean;
     canIncreaseFont: boolean;
     canDecreaseFont: boolean;
     canIncreaseLineHeight: boolean;
@@ -50,7 +52,7 @@ const props = withDefaults(
     textConvertDigit?: TextConvertWidthMode;
     /** 当前是否处于全屏阅读（全屏浮动顶栏为 true，用于全屏按钮图标与提示） */
     inFullscreen?: boolean;
-    /** 极简视图：侧栏按钮变为退出开关 */
+    /** 当前是否处于极简视图（顶栏极简按钮激活态 / 浮动顶栏浮层标记） */
     inMinimalist?: boolean;
     /** 最近打开的文件（含阅读进度），最多 20 条 */
     recentFiles?: RecentFileItem[];
@@ -74,10 +76,13 @@ const props = withDefaults(
     readerClickMode?: boolean;
     /** 按住 Alt 临时切换交互模式 */
     readerClickModeAltHeld?: boolean;
+    /** 阅读尺（聚焦行淡化） */
+    readingRulerEnabled?: boolean;
     /** 是否允许进入编辑（有文件且加载完成等，由父组件计算） */
     canEnterReaderEditMode: boolean;
     /** 与快捷键面板、按键处理一致，用于「更多」菜单旁展示的快捷键 */
     shortcutBindings: ShortcutBindingMap;
+    canEnterStealth?: boolean;
     /** Markdown 文件：禁用章节正则规则（使用 # 标题） */
     chapterRulesDisabled?: boolean;
     aiFeaturesEnabled?: boolean;
@@ -104,7 +109,9 @@ const props = withDefaults(
     readerEditMode: false,
     readerClickMode: false,
     readerClickModeAltHeld: false,
+    readingRulerEnabled: false,
     canEnterReaderEditMode: false,
+    canEnterStealth: false,
     chapterRulesDisabled: false,
     textReplaceActive: false,
     aiFeaturesEnabled: false,
@@ -122,7 +129,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   openFile: [];
   changeTheme: [theme: string];
-  toggleSidebar: [];
   toggleMinimalist: [];
   toggleFullscreen: [];
   setMonacoFont: [fontFamily: string];
@@ -154,6 +160,7 @@ const emit = defineEmits<{
   openSettings: [];
   openColorScheme: [];
   openFindBook: [];
+  enterStealthReader: [];
   openNewWindow: [];
   openAbout: [];
   quitApp: [];
@@ -164,6 +171,7 @@ const emit = defineEmits<{
   bookmarkClick: [];
   toggleReaderEdit: [];
   toggleReaderClickMode: [];
+  toggleReadingRuler: [];
   saveReaderFile: [];
   aiSmartFormatFull: [];
   voiceReadToggle: [];
@@ -194,6 +202,14 @@ const editModeTitle = computed(() => {
   if (props.smartFormatReviewActive) return "排版预览中，请先应用或放弃";
   return titleAccel("编辑模式", "toggleReaderEdit");
 });
+const readingRulerTitle = computed(() =>
+  props.voiceReadActive
+    ? `${readingRulerButtonTitle}\n\n语音朗读中不可使用阅读尺`
+    : readingRulerButtonTitle,
+);
+const readingRulerRuntimeOn = computed(
+  () => props.readingRulerEnabled === true && !props.voiceReadActive,
+);
 const bookmarkTitle = computed(() =>
   titleAccel(
     props.bookmarkActive ? "移除书签" : "添加书签",
@@ -212,8 +228,12 @@ const fullscreenTitle = computed(() =>
 );
 const readerClickModeTitle = computed(() =>
   props.readerClickMode
-    ? readerClickModeButtonTitle
-    : readerSelectModeButtonTitle,
+    ? readingRulerRuntimeOn.value
+      ? readerClickModeButtonTitleWithRuler
+      : readerClickModeButtonTitle
+    : readingRulerRuntimeOn.value
+      ? readerSelectModeButtonTitleWithRuler
+      : readerSelectModeButtonTitle,
 );
 const readerClickModeAriaLabel = computed(() => {
   const base = props.readerClickMode
@@ -247,6 +267,21 @@ const showFormatToolbarInMore = computed(() => compactFormatToolbar.value);
         (!readerEditMode && !canEnterReaderEditMode)
       "
       @click="emit('toggleReaderEdit')"
+    />
+    <span
+      v-if="!readerEditMode"
+      class="toolbarDivider"
+      aria-hidden="true"
+    ></span>
+    <IconButton
+      v-if="!readerEditMode"
+      :icon-html="icons.readingRuler"
+      :active="readingRulerRuntimeOn"
+      :pressed="readingRulerRuntimeOn"
+      :title="readingRulerTitle"
+      aria-label="切换阅读尺"
+      :disabled="voiceReadActive"
+      @click="emit('toggleReadingRuler')"
     />
     <IconButton
       v-if="!readerEditMode"
@@ -412,12 +447,10 @@ const showFormatToolbarInMore = computed(() => compactFormatToolbar.value);
         :aria-label="themeToggleTitle"
         @click="$emit('changeTheme', currentTheme === 'vs' ? 'vs-dark' : 'vs')"
       />
-      <SidebarViewButton
-        v-if="!inFullscreen"
-        :show-sidebar="showSidebar"
+      <MinimalistViewButton
         :minimalist="inMinimalist"
+        :disabled="inFullscreen"
         :shortcut-bindings="shortcutBindings"
-        @toggle-sidebar="$emit('toggleSidebar')"
         @toggle-minimalist="$emit('toggleMinimalist')"
       />
       <IconButton
@@ -434,14 +467,15 @@ const showFormatToolbarInMore = computed(() => compactFormatToolbar.value);
           :shortcut-bindings="shortcutBindings"
           :in-minimalist="inMinimalist"
           :in-fullscreen="inFullscreen"
+          :can-enter-stealth="canEnterStealth"
           @toggle-find="emit('toggleFind')"
-          @toggle-minimalist="emit('toggleMinimalist')"
           @open-github="emit('openGithub')"
           @check-for-updates="emit('checkForUpdates')"
           @open-shortcuts="emit('openShortcuts')"
           @open-settings="emit('openSettings')"
           @open-color-scheme="emit('openColorScheme')"
           @open-find-book="emit('openFindBook')"
+          @enter-stealth-reader="emit('enterStealthReader')"
           @open-new-window="emit('openNewWindow')"
           @open-about="emit('openAbout')"
           @quit-app="emit('quitApp')"

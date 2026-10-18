@@ -22,7 +22,22 @@
 </p>
 
 
-## 功能特性 <span style="font-size: 18px; font-weight: normal">[[预览图](./IMAGES.md)]</span>
+<h3 align="center">
+  <a href="#下载">下载</a> ｜ <a href="#功能特性">功能特性</a> ｜ <a href="./IMAGES.md">预览图</a> ｜ <a href="#常见问题">常见问题</a>
+</h3>
+
+
+## 下载
+
+按操作系统选择安装包 `v3.8.14`（也可前往 [Releases](https://github.com/ssnangua/ColorTxt/releases) 查看全部版本与更新说明）：
+
+| 系统 | 下载 |
+| --- | --- |
+| Windows | [![安装包 x64](https://img.shields.io/badge/安装包-x64-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40NDkgOS43NSAyLjF2OS40NTFIMG0xMC45NDktOS42MDJMMjQgMHYxMS40SDEwLjk0OU0wIDEyLjZoOS43NXY5LjQ1MUwwIDIwLjY5OU0xMC45NDkgMTIuNkgyNFYyNGwtMTIuOS0xLjgwMSIvPjwvc3ZnPg%3D%3D)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-Setup.exe) [![便携版 x64](https://img.shields.io/badge/便携版-x64-blue?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMy40NDkgOS43NSAyLjF2OS40NTFIMG0xMC45NDktOS42MDJMMjQgMHYxMS40SDEwLjk0OU0wIDEyLjZoOS43NXY5LjQ1MUwwIDIwLjY5OU0xMC45NDkgMTIuNkgyNFYyNGwtMTIuOS0xLjgwMSIvPjwvc3ZnPg%3D%3D)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-Portable.exe) |
+| macOS | [![DMG Apple Silicon](https://img.shields.io/badge/DMG-Apple%20Silicon-black?logo=apple&logoColor=white)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-arm64.dmg) [![DMG Intel x64](https://img.shields.io/badge/DMG-Intel%20x64-black?logo=apple&logoColor=white)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-x64.dmg) |
+| Linux | [![AppImage arm64](https://img.shields.io/badge/AppImage-arm64-FCBF25?logo=linux&logoColor=white)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-arm64.AppImage) [![AppImage x64](https://img.shields.io/badge/AppImage-x64-FCBF25?logo=linux&logoColor=white)](https://github.com/ssnangua/ColorTxt/releases/download/v3.8.14/colortxt-3.8.14-x86_64.AppImage) |
+
+## 功能特性
 
 |  | 功能 | 说明 |
 | :---: | --- | --- |
@@ -33,7 +48,12 @@
 | <img src="./src/renderer/src/assets/chapter_list.svg" width="18" height="18" alt=""> | 自动章节识别 | 内置常用的章节匹配规则，也支持自定义匹配规则 |
 | <img src="./src/renderer/src/assets/palette.svg" width="18" height="18" alt=""> | **个性内容上色** | 使用一套自定义的高亮规则对内容进行着色，带来 **独特的阅读体验**！ |
 | <img src="./src/renderer/src/assets/highlight.svg" width="18" height="18" alt=""> | **自定义高亮词** | 可选择任意词语进行高亮显示（可用于突出主要角色、关键词语等） |
-| <img src="./src/renderer/src/assets/palette.svg" width="18" height="18" alt=""> | **自定义配色** | 可定制阅读区、高亮词、划线标注的配色 |
+| <img src="./src/renderer/src/assets/palette.svg" width="18" height="18" alt=""> | **自定义配色** | 内置多套配色方案，也可以自定义阅读区配色 / 高亮色 / 标注色 |
+| <img src="./src/renderer/src/assets/enter_fullscreen.svg" width="18" height="18" alt=""> | 全屏阅读 | 禅模式，**沉浸式阅读体验**，阅读区域宽度可自由调整 |
+| <img src="./src/renderer/src/assets/enter_minimalist_view.svg" width="18" height="18" alt=""> | 极简视图 | **专注阅读**，阅读区撑满窗口，鼠标移到窗口边缘唤出相应面板 |
+| <img src="./src/renderer/src/assets/reading_ruler.svg" width="18" height="18" alt=""> | 阅读尺 | 适合注意力不容易集中的人（**ADHD**），聚焦阅读行，淡化其他行 |
+| <img src="./src/renderer/src/assets/emituofo.svg" width="18" height="18" alt=""> | 摸鱼模式 | 打开一个无边框透明置顶的阅读窗口，不知道有什么用 |
+| <img src="./src/renderer/src/assets/history.svg" width="18" height="18" alt=""> | **番茄时钟** | 保护眼睛，健康阅读，从你我做起！ |
 | <img src="./src/renderer/src/assets/bookmark_active.svg" width="18" height="18" alt=""> | 书签 | 可添加带备注的书签 |
 | <img src="./src/renderer/src/assets/note.svg" width="18" height="18" alt=""> | **划线笔记** | 可选中文本进行划线标注、记笔记 |
 | <img src="./src/renderer/src/assets/edit.svg" width="18" height="18" alt=""> | **编辑模式** | 方便对小说内容进行修改（_错别字坚决不能忍！_） |
@@ -41,7 +61,6 @@
 | <img src="./src/renderer/src/assets/reading.svg" width="18" height="18" alt=""> | **语音朗读** | 支持旁白 / 对白多音色，配合 AI + 角色卡可实现多角色语音朗读 |
 | <img src="./src/renderer/src/assets/replace.svg" width="18" height="18" alt=""> | **文本替换** | 全局替换文本（可用于替换人名、去广告文本等） |
 | <img src="./src/renderer/src/assets/conver.svg" width="18" height="18" alt=""> | **简繁互转** | 简繁互转，字母 / 数字全半角互转 |
-| <img src="./src/renderer/src/assets/history.svg" width="18" height="18" alt=""> | **番茄时钟** | 保护眼睛，健康阅读，从你我做起！ |
 | <img src="./src/renderer/src/assets/AI_chat.svg" width="18" height="18" alt=""> | **AI 阅读助手** | 可以让 **AI** 帮忙分析剧情、回答小说相关问题（支持生成 <img src="./src/renderer/src/assets/mindmap.svg" width="18" height="18" alt=""> **思维导图** / <img src="./src/renderer/src/assets/wordcloud.svg" width="18" height="18" alt=""> **词云图**） |
 | <img src="./src/renderer/src/assets/character.svg" width="18" height="18" alt=""> | **角色卡生成** | 借助 **AI** 检索小说中角色的相关信息生成摘要，通过 **文生图** 生成角色立绘 |
 | <img src="./src/renderer/src/assets/AI_compose.svg" width="18" height="18" alt=""> | **AI 智能排版** | 让 **AI** 对文本进行排版，可自动处理硬换行、修正标点符号等 |
@@ -56,8 +75,6 @@
 | <img src="./src/renderer/src/assets/font_family.svg" width="18" height="18" alt=""> | 字体 | 可设置字体 / 字号；内置 `京華老宋体`，也可以选择系统中安装的任意字体 |
 | <img src="./src/renderer/src/assets/line_height_up.svg" width="18" height="18" alt=""> | 排版 | 可设置字间距 / 行间距 / 段间距 / 左右边距 |
 | <img src="./src/renderer/src/assets/dark.svg" width="18" height="18" alt=""> | 主题切换 | 内置明亮 / 暗黑两种主题 |
-| <img src="./src/renderer/src/assets/enter_fullscreen.svg" width="18" height="18" alt=""> | 全屏阅读 | **沉浸式阅读体验**，阅读区域宽度可自由调整 |
-| <img src="./src/renderer/src/assets/enter_minimalist_view.svg" width="18" height="18" alt=""> | 极简视图 | **专注阅读**，阅读区撑满窗口，鼠标移到窗口边缘唤出相应面板 |
 |  | 粘性标题栏 | 章节标题会常驻顶部，看到哪里一目了然 |
 |  | 阅读进度恢复 | 自动记录阅读进度，下次打开可以继续阅读 |
 |  | 最近打开记录 | 记录最近打开的文件 |
@@ -76,14 +93,20 @@
 > [!NOTE]
 > 会舍弃掉电子书自带的样式，只提取里面的文本进行展示。<br />对于排版精美的电子书，建议使用专门的阅读器进行阅读，彩读**只适用于**纯文本或带简单插图的电子书。
 
-### 关于「摸鱼快捷键」
+### 关于「摸鱼快捷键」与「摸鱼模式」
 
-「摸鱼快捷键」可以快速隐藏阅读器，包括窗口、任务栏按钮（Windows）、程序坞图标（macOS），让摸鱼更安全。
+「摸鱼快捷键」可以快速隐藏阅读器，包括窗口、任务栏按钮（Windows）、程序坞图标（macOS），不知道有什么用。
 
 默认的快捷键是 `Ctrl`+`` ` ``，你也可以在「快捷键」面板中自定义。
 
 > [!NOTE]
 > macOS 上，要隐藏程序坞图标，需要在 `系统设置` → `桌面与程序坞` 中关掉 `在程序坞中显示建议App和最近使用的App`。
+
+「摸鱼模式」会打开一个无边框、无任务栏、透明背景、始终置顶的阅读窗口，不知道有什么用。
+
+全局快捷键 `Ctrl` + `↑` / `↓` 翻页、`Ctrl` + `←` / `→` 切章。
+
+右键菜单可开关「定时滚动」。
 
 > [!WARNING]
 > 已知问题：在 Linux Wayland 上，全局快捷键会失效，这个暂时没有解决办法。
@@ -314,6 +337,21 @@ ColorTxt/
 - 名称中的「**-简**」表示对应 **简体中文（SC）** 字体族，与 macOS 字体册中常见命名一致；并非「只能显示简体字」，而是字形与排版习惯面向简体场景。
 - **Linux** 环境需自行安装常见中文字体包（如 Noto CJK、文泉驿、文鼎 UKai 等），否则可能回退到系统默认字体。
 
+## 常见问题
+
+<details>
+<summary>上色异常</summary>
+
+> 上色异常通常是**引号/括号不成对**导致，比如：
+> - 只有 `“` `（` 没有对应的 `”` `）`，一个常见的场景是颜文字，如 `:(`，只有开符号没有闭符号
+> - 一边全角一边半角，如 `“..."` `（...)`
+> 
+> 解决方法：
+> 1. 方法一：「设置 → 阅读」，关闭「引号/括号匹配支持跨行」，可以降低影响范围，代价是多行对话只会高亮第一行
+> 2. 方法二（**推荐**）：「设置 → 编辑」，打开「启用小地图」，进编辑模式，通过小地图快速定位到上色异常的地方，手动修正
+
+</details>
+
 ## 其他
 
 - [开发文档](./DOCS.md)
@@ -322,6 +360,7 @@ ColorTxt/
 ## 相关
 
 - 应用图标由 [豆包](https://www.doubao.com/) 生成
+- 内置背景图由 [ChatGPT Images 2.0](https://chatgpt.com/images/) 生成
 - 页面里的图标来自 [iconfont](https://www.iconfont.cn/)
 - 内置的 `京華老宋体` 仅供学习交流使用，商用请购买正版字体
 - 内容上色灵感来源于 VS Code 插件 [vscode-txt-syntax](https://github.com/xshrim/vscode-txt-syntax)

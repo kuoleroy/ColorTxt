@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, type Ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
 import type ReaderMain from "../components/ReaderMain.vue";
 import { isSupportedBookPath } from "../ebook/ebookFormat";
 import {
@@ -17,7 +17,7 @@ import {
   VOICE_READ_SCROLL_BLOCKED_ACTIONS,
 } from "../services/shortcutService";
 import { hasModalOrEscBeforeModalLayer } from "../utils/modalStack";
-import { keyboardEventFromReaderSidebar } from "../utils/readerSidebarKeyboard";
+import { shouldDeferShortcutForReaderSidebar } from "../utils/readerSidebarKeyboard";
 import { useAppFileSession } from "./useAppFileSession";
 import { useTxtStreamPipeline } from "./useTxtStreamPipeline";
 import type { ShortcutBindingMap } from "../services/shortcutRegistry";
@@ -37,6 +37,7 @@ function keyboardTargetInsideReaderMonacoEditor(
 ): boolean {
   const t = ev.target;
   if (!(t instanceof Node)) return false;
+  if (t instanceof Element && t.closest(".content--readerEdit")) return true;
   const root = readerRef.value?.getReaderEditorDomNode?.() ?? null;
   return Boolean(root && root.contains(t));
 }
@@ -70,6 +71,11 @@ export function useAppWindowBindings(deps: {
   updateFullscreenSidebarHover: (ev: MouseEvent) => void;
   endSidebarResize: () => void;
   dismissFullscreenChromeForNativeExit: () => void;
+  /** macOS 全屏过渡：resize 冻结锚点；离开前采锚、离开后恢复视口 */
+  onPossibleFullscreenTransitionResize?: () => void;
+  ensureFullscreenExitAnchorBeforeChromeChange?: () => void;
+  restoreFullscreenViewportAfterLeave?: () => void | Promise<void>;
+  onFullscreenEntered?: () => void;
   /** 极简 / 全屏 Esc：关蒙版后的查找栏、浮动栏、连按两次退出全屏 */
   handleReaderChromeEscape: (ev: KeyboardEvent) => boolean;
   /** chrome 自动隐藏时鼠标移动重置「空闲隐藏光标」计时 */
@@ -111,6 +117,12 @@ export function useAppWindowBindings(deps: {
   decreaseFontSize: () => void;
   increaseLineHeight: () => void;
   decreaseLineHeight: () => void;
+  increaseLetterSpacing: () => void;
+  decreaseLetterSpacing: () => void;
+  increaseParagraphSpacing: () => void;
+  decreaseParagraphSpacing: () => void;
+  increaseHorizontalInset: () => void;
+  decreaseHorizontalInset: () => void;
   openNewWindow: () => void;
   openFileViaDialog: () => Promise<void>;
   pickTxtDirectory: () => Promise<void>;
@@ -121,6 +133,7 @@ export function useAppWindowBindings(deps: {
   openSettings: () => void;
   openColorScheme: () => void;
   openFindBook: () => void;
+  enterStealthReader: () => void;
   /** 主窗口无书源面板；找书窗口内由对应快捷键处理 */
   openBookSource?: () => void;
   toggleFind: () => void;
@@ -156,6 +169,23 @@ export function useAppWindowBindings(deps: {
   onVoiceReadPlayNextLine?: () => void;
 }) {
   const unsubscribers: Array<() => void> = [];
+  const flushChapterListAfterChromeLayoutMs = 50;
+
+  function pulseChapterListAfterChromeLayout() {
+    void nextTick(() => {
+      requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          deps.pulseChapterListCenter(false);
+        }, flushChapterListAfterChromeLayoutMs);
+      });
+    });
+  }
+
+  /** 退出极简（或 chrome 自动隐藏）后侧栏回到文档流，VirtualList 高度变了，需再居中当前章 */
+  watch(deps.chromeAutoHide, (hidden, wasHidden) => {
+    if (!wasHidden || hidden) return;
+    pulseChapterListAfterChromeLayout();
+  });
 
   onMounted(async () => {
     deps.readerRef.value?.setTheme(deps.currentTheme.value);
@@ -167,32 +197,36 @@ export function useAppWindowBindings(deps: {
     deps.readerRef.value?.setLetterSpacingPx(deps.readerLetterSpacingPx.value);
     deps.readerRef.value?.setFontFamily(deps.monacoFontFamily.value);
 
-    const flushChapterListAfterFullscreenMs = 50;
-
     const onFullscreenChange = (payload: { isFullscreen: boolean }) => {
       const inFs = payload.isFullscreen;
-      deps.isFullscreenView.value = inFs;
       if (inFs) {
+        deps.isFullscreenView.value = true;
+        deps.onFullscreenEntered?.();
         void nextTick(() => {
           requestAnimationFrame(() => {
             deps.readerRef.value?.focusEditor?.();
             window.setTimeout(() => {
               deps.pulseChapterListCenter(false);
-            }, flushChapterListAfterFullscreenMs);
+            }, flushChapterListAfterChromeLayoutMs);
           });
         });
         return;
       }
-      if (!inFs) {
+      // macOS：先锁定锚点再恢复 chrome，最后按锚点复位；其它平台保持原同步路径
+      if (deps.ensureFullscreenExitAnchorBeforeChromeChange) {
+        deps.ensureFullscreenExitAnchorBeforeChromeChange();
+        deps.isFullscreenView.value = false;
         deps.dismissFullscreenChromeForNativeExit();
-        void nextTick(() => {
-          requestAnimationFrame(() => {
-            window.setTimeout(() => {
-              deps.pulseChapterListCenter(false);
-            }, flushChapterListAfterFullscreenMs);
-          });
+        void Promise.resolve(
+          deps.restoreFullscreenViewportAfterLeave?.(),
+        ).finally(() => {
+          pulseChapterListAfterChromeLayout();
         });
+        return;
       }
+      deps.isFullscreenView.value = false;
+      deps.dismissFullscreenChromeForNativeExit();
+      pulseChapterListAfterChromeLayout();
     };
     unsubscribers.push(window.colorTxt.onFullscreenChanged(onFullscreenChange));
 
@@ -223,12 +257,19 @@ export function useAppWindowBindings(deps: {
           openSettings: deps.openSettings,
           openColorScheme: deps.openColorScheme,
           openFindBook: deps.openFindBook,
+          enterStealthReader: deps.enterStealthReader,
           openBookSource: deps.openBookSource ?? (() => {}),
           toggleFullscreen: deps.enterOrExitFullscreenView,
           increaseFontSize: deps.increaseFontSize,
           decreaseFontSize: deps.decreaseFontSize,
           increaseLineHeight: deps.increaseLineHeight,
           decreaseLineHeight: deps.decreaseLineHeight,
+          increaseLetterSpacing: deps.increaseLetterSpacing,
+          decreaseLetterSpacing: deps.decreaseLetterSpacing,
+          increaseParagraphSpacing: deps.increaseParagraphSpacing,
+          decreaseParagraphSpacing: deps.decreaseParagraphSpacing,
+          increaseHorizontalInset: deps.increaseHorizontalInset,
+          decreaseHorizontalInset: deps.decreaseHorizontalInset,
           toggleSidebar: () => {
             if (deps.chromeAutoHide.value) {
               deps.revealFullscreenSidebar();
@@ -261,8 +302,9 @@ export function useAppWindowBindings(deps: {
           scrollPageDown: deps.scrollPageDown,
         },
         () => deps.shortcutBindings.value,
-        (ev) => !keyboardEventFromReaderSidebar(ev),
+        undefined,
         (action, ev) => {
+          if (shouldDeferShortcutForReaderSidebar(action, ev)) return true;
           if (
             hasModalOrEscBeforeModalLayer() &&
             READER_SCROLL_SHORTCUT_ACTIONS.has(action)
@@ -292,6 +334,8 @@ export function useAppWindowBindings(deps: {
           playPrevLine: () => deps.onVoiceReadPlayPrevLine?.(),
           playNextLine: () => deps.onVoiceReadPlayNextLine?.(),
         },
+        true,
+        () => deps.readerEditMode.value,
       ),
     );
 
@@ -680,6 +724,7 @@ export function useAppWindowBindings(deps: {
       }
     };
     const onResize = () => {
+      deps.onPossibleFullscreenTransitionResize?.();
       deps.clampSidebarWidthToViewport();
     };
     window.addEventListener("resize", onResize);

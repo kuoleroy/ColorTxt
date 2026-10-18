@@ -13,6 +13,7 @@ import {
   defaultMonacoCjkWrapOptimize,
   defaultMonacoCustomHighlight,
   defaultMonacoSmoothScrolling,
+  parseScrollbarTrackBehavior,
   defaultMouseWheelScrollSensitivity,
   defaultFastScrollSensitivity,
   clampMouseWheelScrollSensitivity,
@@ -29,6 +30,15 @@ import {
   clampReaderHorizontalInsetPx,
   defaultStickyChapterTitleEnabled,
   defaultReaderClickMode,
+  defaultReadingRulerEnabled,
+  defaultReadingRulerFocusLines,
+  defaultReadingRulerDimOpacity,
+  defaultReadingRulerDimStickyTitle,
+  defaultReadingRulerTransitionEnabled,
+  clampReadingRulerFocusLines,
+  clampReadingRulerDimOpacity,
+  defaultMarkdownImageHeightPx,
+  clampMarkdownImageHeightPx,
   defaultTxtrDelimitedMatchCrossLine,
   FIND_BOOK_SIDEBAR_MIN_WIDTH,
   normalizeLineHeightMultiple,
@@ -204,10 +214,17 @@ export type SharedReaderSettingsSnapshot = {
   monacoAdvancedWrapping: boolean;
   monacoCjkWrapOptimize: boolean;
   monacoSmoothScrolling: boolean;
+  scrollbarTrackBehavior: import("../../constants/appUi").ScrollbarTrackBehavior;
   mouseWheelScrollSensitivity: number;
   fastScrollSensitivity: number;
   stickyChapterTitleEnabled: boolean;
   readerClickMode: boolean;
+  readingRulerEnabled: boolean;
+  readingRulerFocusLines: number;
+  readingRulerDimOpacity: number;
+  readingRulerDimStickyTitle: boolean;
+  readingRulerTransitionEnabled: boolean;
+  markdownImageHeightPx: number;
   chapterNavToolbarEnabled: boolean;
   findBookChapterAdvanceEnabled: boolean;
   readerEditShowLineNumbers: boolean;
@@ -293,6 +310,10 @@ export function sharedReaderSettingsFromMainData(
       typeof data.monacoSmoothScrolling === "boolean"
         ? data.monacoSmoothScrolling
         : defaultMonacoSmoothScrolling,
+    scrollbarTrackBehavior: parseScrollbarTrackBehavior(
+      data.scrollbarTrackBehavior,
+      data.disableScrollbarTrackJump,
+    ),
     mouseWheelScrollSensitivity: clampMouseWheelScrollSensitivity(
       typeof data.mouseWheelScrollSensitivity === "number"
         ? data.mouseWheelScrollSensitivity
@@ -311,6 +332,33 @@ export function sharedReaderSettingsFromMainData(
       typeof data.readerClickMode === "boolean"
         ? data.readerClickMode
         : defaultReaderClickMode,
+    readingRulerEnabled:
+      typeof data.readingRulerEnabled === "boolean"
+        ? data.readingRulerEnabled
+        : defaultReadingRulerEnabled,
+    readingRulerFocusLines: clampReadingRulerFocusLines(
+      typeof data.readingRulerFocusLines === "number"
+        ? data.readingRulerFocusLines
+        : defaultReadingRulerFocusLines,
+    ),
+    readingRulerDimOpacity: clampReadingRulerDimOpacity(
+      typeof data.readingRulerDimOpacity === "number"
+        ? data.readingRulerDimOpacity
+        : defaultReadingRulerDimOpacity,
+    ),
+    readingRulerDimStickyTitle:
+      typeof data.readingRulerDimStickyTitle === "boolean"
+        ? data.readingRulerDimStickyTitle
+        : defaultReadingRulerDimStickyTitle,
+    readingRulerTransitionEnabled:
+      typeof data.readingRulerTransitionEnabled === "boolean"
+        ? data.readingRulerTransitionEnabled
+        : defaultReadingRulerTransitionEnabled,
+    markdownImageHeightPx: clampMarkdownImageHeightPx(
+      typeof data.markdownImageHeightPx === "number"
+        ? data.markdownImageHeightPx
+        : defaultMarkdownImageHeightPx,
+    ),
     chapterNavToolbarEnabled:
       typeof data.chapterNavToolbarEnabled === "boolean"
         ? data.chapterNavToolbarEnabled
@@ -371,10 +419,17 @@ export function snapshotSharedReaderSettingsForMain(
     monacoAdvancedWrapping: state.monacoAdvancedWrapping,
     monacoCjkWrapOptimize: state.monacoCjkWrapOptimize,
     monacoSmoothScrolling: state.monacoSmoothScrolling,
+    scrollbarTrackBehavior: state.scrollbarTrackBehavior,
     mouseWheelScrollSensitivity: state.mouseWheelScrollSensitivity,
     fastScrollSensitivity: state.fastScrollSensitivity,
     stickyChapterTitleEnabled: state.stickyChapterTitleEnabled,
     readerClickMode: state.readerClickMode,
+    readingRulerEnabled: state.readingRulerEnabled,
+    readingRulerFocusLines: state.readingRulerFocusLines,
+    readingRulerDimOpacity: state.readingRulerDimOpacity,
+    readingRulerDimStickyTitle: state.readingRulerDimStickyTitle,
+    readingRulerTransitionEnabled: state.readingRulerTransitionEnabled,
+    markdownImageHeightPx: state.markdownImageHeightPx,
     chapterNavToolbarEnabled: state.chapterNavToolbarEnabled,
     findBookChapterAdvanceEnabled: state.findBookChapterAdvanceEnabled,
     readerEditShowLineNumbers: state.readerEditShowLineNumbers,

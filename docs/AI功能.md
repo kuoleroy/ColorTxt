@@ -30,7 +30,7 @@
 | 方案内容 | 对话方案含完整 **`AIChatEndpoint`**（含 **`systemPromptExtra`**、Token 单价等）；文生图方案含完整 **`AITxt2ImgConfig`**（含 **`enabled`**、后端、密钥、采样/尺寸/Comfy 工作流等） |
 | 不随方案变 | 向量模型、RAG 切块、快速提问、数据缓存目录、立绘缓存根目录、技能、语音朗读等仍为全局项 |
 | API 密钥 | 各方案密钥加密存于 **`ai.chatProfileKeys`** / **`ai.txt2imgProfileKeys`**（JSON：`profileId → apiKey`）。**设置 → 确定** 时经 **`ai:config:set`** → **`saveAiConfig`** 落盘；关窗 **`persistSettings()`** **不写**保险库。启动时 **`hydrateApiKeysFromVault`** 从保险库灌回内存，并将已废弃旧槽（见下节）一次性迁入 profile 映射后删除 |
-| 侧栏 | 无方案切换 UI；设置保存后 **`aiAssistantConfigSyncNonce`** 递增，阅读助手重新拉取对话模型列表 |
+| 侧栏 | 无方案切换 UI；设置保存后 **`aiAssistantConfigSyncNonce`** 递增，阅读助手重新拉取对话模型列表。底栏模型菜单仍是下拉：已选 ID 不在新列表中时保留，并排在列表前，不会被换成第一项 |
 
 实现见 **`@shared/aiEndpointProfiles`**、**`@shared/secretSlots`**、**`ai/infra/config.ts`**、**`secretStorage.ts`**（载入时旧版单套配置自动迁移为「默认」方案；旧单密钥 slot 仅读一次）。
 
@@ -60,7 +60,8 @@
 说明：
 
 - **深度思考「已适配」**：侧栏开启「深度思考」时，应用会发送该厂商文档对应的思考开关；流式思考文案优先解析 `reasoning_content` / `reasoning` / `thinking` / `thought` 等 delta 字段（因上游而异）。
-- **拉取模型列表**：`GET {baseUrl}/models`；有 API Key 时附带认证（MiMo 为 **`api-key`**，其余多为 Bearer）。**拉取失败时不展示本地预设模型**（与其它服务商一致）。MiMo 成功后会 **`sortChatModelsForBaseUrl`** 去掉 `-tts`/`-asr` 并按 `vX.Y` 版本新→旧排序。
+- **对话模型 ID**：设置页「模型」是 **`ApiEndpointInput`**（占位「输入模型 ID…」），可直接填写任意 ID，不依赖服务商提供 `GET /models`。已拉取的 id 作为建议；聚焦**输入框**且尚无建议时静默拉取（「拉取模型」「测试连接」不走这条静默路径，避免按钮的成功/失败反馈被吃掉）。**仅当输入框为空**时，成功结果才填入列表第一项；已填写的 ID（包括不在列表里的手输值）不覆盖。接口地址或 API 密钥一变就丢掉建议缓存，进行中的旧请求结果也不写回。
+- **拉取模型列表**：`GET {baseUrl}/models`；有 API Key 时附带认证（MiMo 为 **`api-key`**，其余多为 Bearer）。**拉取失败时不展示本地预设模型**（与其它服务商一致），输入框里已有的 ID 保持不动。MiMo 成功后会 **`sortChatModelsForBaseUrl`** 去掉 `-tts`/`-asr` 并按 `vX.Y` 版本新→旧排序。侧栏底栏模型菜单仍是 **`AppCustomSelect`**，不能在那里新打 ID；当前手输 ID 不在列表中时保留并排在前面。
 - **测试连接（对话）**：**`ai:test:chat`** 发送极简 **`POST …/chat/completions`**（不出长文）；HTTP **402** 或 body 中 **`insufficient_balance`** 统一提示 **「账户余额不足，无法发起对话。」**（**`registerAiIpc.ts`** → **`formatChatConnectionTestError`**）。
 - **工具调用轮数**：**`chat.maxToolRounds`**（设置页 **工具调用轮数**，默认见 **`DEFAULT_MAX_TOOL_ROUNDS`**）限制单次 Agent 提问内模型↔工具往返次数；复杂任务可适当调高。
 - **未单独适配**：仍可使用对话与 Agent 工具，但不保证思考开关与思考流展示正常；自定义地址若与上表某行 **Base URL 一致**，保存后会自动匹配为对应预设项。
@@ -89,7 +90,7 @@
 - **A1111**：主进程调用 WebUI **`/sdapi/v1/*`**（如 txt2img、采样器与 SD 模型列表）；设置页可拉取采样器 / 模型 / 高清修复放大算法；**尺寸**为宽高数字输入（默认 **512×768**）。
 - **ComfyUI**：经 **`/prompt`** 提交工作流并轮询 **`/history`**；需在设置中粘贴 **Comfy 工作流 JSON**（导出 API 格式）；尺寸同为自定义宽高。
 - **云端（除自定义兼容代理外）**：各方案 **`txt2img.apiKey`** 经 **`ai.txt2imgProfileKeys`** 加密保存（与语音朗读、AI 阅读助手等密钥在应用内**分开保存**，见 **「API 密钥保险库」**）。出图前由对话模型将 **画风 + 角色形象** 整理为自然语言 prompt（**`natural`** 族）或 SD tag（**`sd`** 族，含 Stability）。**尺寸**为各后端**固定档位**（**`txt2ImgCloudSizePresets`**）；切换服务商时写入该后端 **默认云端模型**（**`txt2ImgCloudModelPresets`** / **`TXT2IMG_DEFAULT_CLOUD_MODEL`**），并按 **512×768** 参考比例选取档位（在比例足够接近的候选中选 **像素最少**，利于立绘省额度）。
-- **自定义 OpenAI 兼容 Images**（`openai_compat_images`）：走 **`ai/txt2img/openAI.ts`**（标准 OpenAI Images：`response_format: b64_json`、可选 `quality`）；**尺寸为自由宽高 64–2048**（与本地 WebUI 相同 UI），便于对接未知网关（如仅支持非 OpenAI 官方分辨率的代理）。
+- **自定义 OpenAI 兼容 Images**（`openai_compat_images`）：走 **`ai/txt2img/openAI.ts`**（与官方 OpenAI Images 同一套请求）。**仅 DALL·E 2/3** 发送 `response_format: b64_json`；**`gpt-image-*` 不传该字段**（官方与多数网关会 400 `unknown_parameter`，模型固定返回 base64）。可选 `quality`。解析同时支持 `data[0].b64_json` 与 `data[0].url`。**尺寸为自由宽高 64–2048**（与本地 WebUI 相同 UI），便于对接未知网关（如仅支持非 OpenAI 官方分辨率的代理）。
 - **MiniMax**（`minimax_images`）：专用 **`ai/txt2img/minimax.ts`**，`POST {baseUrl}/image_generation`（默认 Base 含 `/v1`，与对话一致），按宽高推导 **`aspect_ratio`**；默认模型 **`image-01`**；测试连接走 **`GET {baseUrl}/models`**（不出图）。
 - **Agnes AI**（`agnes_images`）：专用 **`ai/txt2img/agnes.ts`**，仍走 `POST …/images/generations`，但文生图 Base64 用顶层 **`return_base64: true`**（**勿**发顶层 `response_format`，与 OpenAI 官方不同）；默认模型 **`agnes-image-2.1-flash`**；固定尺寸档含 **1024×768** 等（见 **`txt2ImgCloudSizePresets`**）。API Key 控制台：**`AGNES_API_KEY_CONSOLE_URL`**。
 - **测试连接**：**`ai:txt2img`** 的 **`testConnection`** 走 **`ai/txt2img/testConnection.ts`**，仅校验地址/密钥（如 OpenAI `/models`、万相 models、MiniMax models、Stability 账户等），**不出图、不消耗图像额度**；设置页由 **`AppConnectionTestButton`** + **`useConnectionTest`** 展示 pending/成功/失败（成功不弹框）。
@@ -261,7 +262,7 @@ cardShellWrap（悬停抬高 z-index）
 | 意图 | **`@shared/aiWordcloudIntent`**：检测词云意图、`general`/`semantic` 模式、从用户原话提炼 **`semanticQuery`**；与思维导图同轮互斥见 **`aiVisualToolIntent`** |
 | 持久化 | 工具结果 JSON 写入 SQLite **`messages`**（`role=tool`，`tool_name=wordcloud`）；重开会话由 **`aiAssistantDbMessages`** 还原 |
 
-主进程实现：**`tools/wordcloudTool.ts`**、**`tools/wordcloudChapterFetch.ts`**、**`aiJieba.ts`**、**`aiSegmentCache.ts`**；语义 prompt：**`@shared/aiWordcloudSemanticFocus`**（含高亮词检索用的 **`collectMax`**）；停用词：**`@shared/aiWordcloudStopwords`**。打包时 **`@node-rs/jieba`** 原生扩展经 **`asarUnpack`** 解出，**`prune-pack-deps`** 仅保留目标平台 **`jieba-*`** 包（交叉编译时用 **`npm pack`** 补装，例如 darwin-x64）。
+主进程实现：**`tools/wordcloudTool.ts`**（语义模式分批抽取/筛选；**Abort** 时可带回已完成批次的词项）、**`tools/wordcloudChapterFetch.ts`**、**`aiJieba.ts`**、**`aiSegmentCache.ts`**；语义 prompt：**`@shared/aiWordcloudSemanticFocus`**（含高亮词检索用的 **`collectMax`**）；停用词：**`@shared/aiWordcloudStopwords`**。打包时 **`@node-rs/jieba`** 原生扩展经 **`asarUnpack`** 解出，**`prune-pack-deps`** 仅保留目标平台 **`jieba-*`** 包（交叉编译时用 **`npm pack`** 补装，例如 darwin-x64）。
 
 ### 高亮词 AI 检索（需启用 AI 阅读助手）
 
@@ -272,9 +273,10 @@ cardShellWrap（悬停抬高 z-index）
 | 菜单 | **AI 检索：人名** / **地名** / 分隔线 / **自定义语义**（`appPrompt` 输入自由文本） |
 | 管线 | 主进程 **`ai:wordcloud:run`** → 直接调 **`runWordcloudTool`**（`mode=semantic`，`unlimitedTerms: true`） |
 | 结果 | 按出现次数降序的词语列表；完成后预填打开 **`HighlightTermEditModal`**（添加模式） |
-| Loading | 全局蒙层 **「AI 检索中」**（`appLoading`）；检索中 **Esc** → **`ai:wordcloud:abort`** 中止（不弹错误） |
+| 进度 | 不挡操作：在 **`HighlightListPanel`** 列表顶部插入信息条（样式对齐 **`AiIndexProgressBanner`**），文案如 **「正在检索「人名」」** + **`LoadingDotsBounce`**；右侧 **×**（`title`/`aria-label`「停止」）→ **`ai:wordcloud:abort`** |
+| 停止 | 分批抽取/筛选中途停止时，主进程若已有词项则返回**部分结果**（本地再计词频排序）并同样打开添加面板；尚无词项则安静结束（不弹错误） |
 | 收集规模 | 相对词云展示放宽：更大章节抽样、分批抽取、候选上限约 **2000**、`maxTokens` 抬高；提示词要求尽可能多列（见 **`aiWordcloudSemanticFocus`** 的 `collectMax`）；仍受抽样覆盖与模型输出约束 |
-| 渲染侧 | **`useHighlightAiSearch.ts`**（`ReaderSidebar` 接线）；bookHash 与助手同源（会话路径 + 正文 size/mtime） |
+| 渲染侧 | **`useHighlightAiSearch.ts`**（`ReaderSidebar` 接线，暴露 `searching` / `searchBannerText` / `stopSearch`）；bookHash 与助手同源（会话路径 + 正文 size/mtime） |
 
 词云对话工具默认仍受设置 **`wordcloudMaxWords`（≤200）** 与「50～120」抽取提示约束；仅高亮词 IPC 走 `unlimitedTerms` / `collectMax` 路径。
 
@@ -286,7 +288,7 @@ cardShellWrap（悬停抬高 z-index）
 - **入口**：编辑态顶栏「保存」右侧 **AI 智能排版**（全文，确认后执行；**`AppHeader`**，`canUseAiSmartFormat`）；右键 **AI 智能排版：选中文本** / **全文**。排版进行中或 Diff 预览时禁用编辑开关与智能排版按钮。
 - **分段**（`aiSmartFormat/aiSmartFormatSegments.ts`）：全文有章节表时按章切分，且**包含第一章标题前的内容**（书名、简介、序等）；单章或章前段超过 **8000 字**时再按字数切块（尽量在换行处断开）。无章节时整文按 8000 字切块。选区超过 **6000 字**时同样按 8000 字切块。仅需本地预处理（如仅清 HTML）且无 LLM 时可为单段同步完成。
 - **进度弹窗**（`AiSmartFormatProgressModal.vue`）：状态行固定 **正在处理…**；仅多段（`total > 1`）时显示 **当前进度：M/N**（`M` 在某段**处理完成**后更新）；需 LLM 时展示 **累计消耗 Token**（输入/缓存命中/输出与花费约，跨段累加，样式同 **`AiTokenUsageBanner`**，标签「累计消耗 Token」）。底栏 **停止**（`danger`）可中断：若已有成功变更的段落，进入 Diff 预览**仅含已完成段**对应行范围；若尚无成功段落则直接结束。停止提示为 **warning** Toast。
-- **流程**：内存中逐段调用对话模型（及本地预处理）→ 校验通过后合并为 **proposed** → 后置 **压缩空行** / **行首缩进** → 在原编辑器区域打开 **Monaco Diff**（左原文、右排版结果）。预览顶栏：**排版预览**、差异计数与 **上/下处差异**（`Ctrl+↑/↓`）、**空白差异** / **折叠未更改** 工具、**放弃** / **应用**。预览期 **`Ctrl+F` / 菜单「查找」** 打开 Monaco 查找栏（当前聚焦的 Diff 侧；无焦点时默认右侧 modified）。预览期间锁定编辑模式与保存；仍可对右侧 modified 模型执行顶栏 **格式化**（压缩空行、行首缩进；**未**单独挂接 **「格式化：转换」** 子菜单，见 [基础功能.md](./基础功能.md) → **「简繁与全半角转换」**）。**应用** 后一次性写回并选中变更范围；**放弃** 前经确认弹框，确认后关闭预览且主文档不变。
+- **流程**：内存中逐段调用对话模型（及本地预处理）→ 校验通过后合并为 **proposed** → 后置 **压缩空行** / **行首缩进** → 在原编辑器区域打开 **Monaco Diff**（左原文、右排版结果）。预览顶栏：**排版预览**、差异计数与 **上/下处差异**（`Ctrl+↑/↓`）、**空白差异** / **折叠未更改** 工具、**放弃** / **应用**。预览期 **`Ctrl+F` / 菜单「查找」** 打开 Monaco 查找栏（当前聚焦的 Diff 侧；无焦点时默认右侧 modified）。预览期间锁定编辑模式与保存；仍可对右侧 modified 模型执行顶栏 **格式化**（压缩空行、行首缩进；**未**单独挂接 **「格式化：转换」** 子菜单，见 [基础功能.md](./基础功能.md) → **「简繁与全半角转换」**）。Diff 对照区**不**套用阅读区 **左右边距**（`readerHorizontalInsetPx`），放弃/应用后恢复。**应用** 后一次性写回并选中变更范围；**放弃** 前经确认弹框，确认后关闭预览且主文档不变。
 - **类型与默认**（`@shared/aiSmartFormatTypes.ts`）：**`AiSmartFormatSettings`**、**`defaultAiSmartFormatSettings`**（乱码/屏蔽/水印/引流等默认开）、分段进度与 Review session 类型；**`aiSmartFormatHasAnyTask`** 判定是否至少启用一项任务。
 - **实现要点**：渲染侧 **`useAiSmartFormat.ts`**（管线与 session）、**`useReaderSmartFormatDiff.ts`** + **`monaco/readerDiffEditorOptions.ts`**（Diff 编辑器）、**`aiSmartFormat/*`**（分段、后置处理、Review 类型、放弃确认文案）；主进程 **`ai/chat/textFormatCleanup.ts`**（`ai:text-format:cleanup` / `abort`，经 **`registerAiIpc.ts`** 注册）。
 - **说明**：不能替代以正确编码重新打开文件；写回后不支持撤销；全书耗时与 Token 消耗随分段数增长。提示词与硬性约束均禁止「的 / 地 / 得」语法互替；段结果写回前会按原文还原此类替换（`revertDeDiDeParticleSubstitutions`）。
@@ -361,10 +363,10 @@ cardShellWrap（悬停抬高 z-index）
 | `ReaderSidebar.vue` | 侧栏容器：活动栏含 **笔记**、**AI 助手**、**角色** 等（`constants/readerSidebarTab.ts`）。<br>挂载 **`AnnotationListPanel`**、**`AiAssistantPanel`**、**`CharacterSidebarPanel`** 等；**`askAiWithQuote`** 切 tab 并 **`prefillQuotedText`**；**角色 → 更多 → 卡片效果** 子菜单（`CHARACTER_CARD_TEXTURE_EFFECTS`、分隔线、`AppShellMenuTeleport`）；`v-model:character-card-texture-effect` 与 `App.vue` 同步 |
 | `SettingsPanel.vue` | 设置壳层：确定时校验向量维度、**数据/模型缓存目录迁移**、`configSet`（AI 密钥）与 `emit('apply')`（含 **`persistVoiceReadSecretsToVault`**）；「数据管理 / 清除缓存」见 [基础功能.md](./基础功能.md) →「数据管理」 |
 | `SettingsTabBar.vue` | 页签含 **`voiceRead`** / `ai` / `vectorModel` / `txt2img` / `skills` / `edit` / `general` / `reading`。<br>`showAiExtensionTabs` 为 false 时隐藏向量模型 / 角色卡 / 技能扩展页签 |
-| `SettingsAIPanel.vue` | 「AI 阅读助手」：总开关；服务商含 **MiniMax**；**配置方案**；对话模型 + **测试连接**；Token 与 **`aiDataCacheDir`**；快速提问等 |
+| `SettingsAIPanel.vue` | 「AI 阅读助手」：总开关；服务商含 **MiniMax**；**配置方案**；对话模型（**`ApiEndpointInput`** 可手输模型 ID，拉取结果为建议）+ **测试连接**；Token 与 **`aiDataCacheDir`**；快速提问等 |
 | `AiMindmapView.vue` | 阅读助手思维导图：侧栏预览 + 全屏交互（markmap）；全部收起/展开、章节标题替换、**全展开** SVG 导出 |
 | `AiWordcloudView.vue` | 阅读助手词云：侧栏预览 + 全屏 Canvas（d3-cloud）；字体/角度/配色、重新生成（`layoutSeed`）、PNG 导出。全屏面板 `overflow: visible`（角度/配色菜单），顶栏自带上圆角 |
-| `ApiEndpointInput.vue` | 接口地址手填输入框 |
+| `ApiEndpointInput.vue` | 可手输文本 + 可选建议列表。接口地址的建议常为空；对话模型 ID、远程嵌入模型等把拉取结果当作建议 |
 | `AiTokenUsageBanner.vue` | Token 消耗与花费展示条（阅读助手、角色检索共用） |
 | `AiIndexProgressBanner.vue` | 向量建索引进度条（阅读助手建索引、角色检索前补索引） |
 | `SettingsVectorModelPanel.vue` | 「向量模型」：内置/远程；远程含 **测试连接** + 嵌入模型（建议+手输）；切块与 **`ragTopK`** |

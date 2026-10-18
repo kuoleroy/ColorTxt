@@ -84,8 +84,11 @@ import {
 import {
   DEFAULT_HIGHLIGHT_COLORS_DARK,
   DEFAULT_HIGHLIGHT_COLORS_LIGHT,
+  DEFAULT_HIGHLIGHT_LAST_COLOR,
+  clampHighlightLastColorToCount,
   mergeHighlightColors,
   parseHighlightColorsArray,
+  parseHighlightLastColor,
 } from "../constants/highlightColors";
 import {
   DEFAULT_LINEATION_COLORS_DARK,
@@ -117,6 +120,10 @@ import {
   minChapterMinCharCount,
   clampMouseWheelScrollSensitivity,
   clampFastScrollSensitivity,
+  clampReadingRulerFocusLines,
+  clampReadingRulerDimOpacity,
+  clampMarkdownImageHeightPx,
+  parseScrollbarTrackBehavior,
   defaultMouseWheelScrollSensitivity,
   defaultFastScrollSensitivity,
   fileListKey,
@@ -129,9 +136,14 @@ import {
   skipUnloadPersistenceSessionKey,
   APP_DISPLAY_NAME,
   type ChapterTitleBlankMode,
-  type ReaderSurfacePalette,
+  type ReaderBackgroundState,
 } from "../constants/appUi";
 import {
+  parseReaderBackgroundState,
+  serializeReaderBackgroundState,
+} from "../constants/readerBackground";
+import {
+  parseReaderPaletteSelectedId,
   parseReaderPaletteUserPresets,
   serializeReaderPaletteUserPresets,
   type ReaderPalettePreset,
@@ -266,10 +278,19 @@ export function useAppPersistence(deps: {
   monacoAdvancedWrapping: Ref<boolean>;
   monacoCjkWrapOptimize: Ref<boolean>;
   monacoSmoothScrolling: Ref<boolean>;
+  scrollbarTrackBehavior: Ref<
+    import("../constants/appUi").ScrollbarTrackBehavior
+  >;
   mouseWheelScrollSensitivity: Ref<number>;
   fastScrollSensitivity: Ref<number>;
   stickyChapterTitleEnabled: Ref<boolean>;
   readerClickMode: Ref<boolean>;
+  readingRulerEnabled: Ref<boolean>;
+  readingRulerFocusLines: Ref<number>;
+  readingRulerDimOpacity: Ref<number>;
+  readingRulerDimStickyTitle: Ref<boolean>;
+  readingRulerTransitionEnabled: Ref<boolean>;
+  markdownImageHeightPx: Ref<number>;
   chapterNavToolbarEnabled: Ref<boolean>;
   readerEditShowLineNumbers: Ref<boolean>;
   readerEditMinimap: Ref<boolean>;
@@ -286,18 +307,20 @@ export function useAppPersistence(deps: {
   fileMetaRecords: Ref<FileMetaRecord[]>;
   shortcutBindings: Ref<ShortcutBindingMap>;
   defaultShortcutBindings: ShortcutBindingMap;
-  readerPaletteOverridesLight: Ref<Partial<ReaderSurfacePalette>>;
-  readerPaletteOverridesDark: Ref<Partial<ReaderSurfacePalette>>;
   readerPaletteColorEnabledOverrides: Ref<
     Partial<import("../constants/readerPalette").ReaderSurfaceColorEnabled>
   >;
   readerPaletteUserPresets: Ref<ReaderPalettePreset[]>;
+  readerPaletteSelectedIdLight: Ref<string>;
+  readerPaletteSelectedIdDark: Ref<string>;
+  readerBackground: Ref<ReaderBackgroundState>;
   highlightColorsLight: Ref<string[]>;
   highlightColorsDark: Ref<string[]>;
   lineationColorsLight: Ref<string[]>;
   lineationColorsDark: Ref<string[]>;
   highlightWordsByIndexGlobal: Ref<HighlightWordsByIndex | undefined>;
   lineationLastColors: Ref<LineationLastColorPrefs>;
+  highlightLastColor: Ref<number>;
   /** 电子书转换输出目录；空字符串表示与源文件同目录；无持久化键时默认 userData/ConvertedTxt */
   ebookConvertOutputDir: Ref<string>;
   /** 彩读书包解压目录；空串运行时回退 userData/UnpackedBooks；无键时首次写入默认路径 */
@@ -411,10 +434,17 @@ export function useAppPersistence(deps: {
       monacoAdvancedWrapping: deps.monacoAdvancedWrapping.value,
       monacoCjkWrapOptimize: deps.monacoCjkWrapOptimize.value,
       monacoSmoothScrolling: deps.monacoSmoothScrolling.value,
+      scrollbarTrackBehavior: deps.scrollbarTrackBehavior.value,
       mouseWheelScrollSensitivity: deps.mouseWheelScrollSensitivity.value,
       fastScrollSensitivity: deps.fastScrollSensitivity.value,
       stickyChapterTitleEnabled: deps.stickyChapterTitleEnabled.value,
       readerClickMode: deps.readerClickMode.value,
+      readingRulerEnabled: deps.readingRulerEnabled.value,
+      readingRulerFocusLines: deps.readingRulerFocusLines.value,
+      readingRulerDimOpacity: deps.readingRulerDimOpacity.value,
+      readingRulerDimStickyTitle: deps.readingRulerDimStickyTitle.value,
+      readingRulerTransitionEnabled: deps.readingRulerTransitionEnabled.value,
+      markdownImageHeightPx: deps.markdownImageHeightPx.value,
       chapterNavToolbarEnabled: deps.chapterNavToolbarEnabled.value,
       readerEditShowLineNumbers: deps.readerEditShowLineNumbers.value,
       readerEditMinimap: deps.readerEditMinimap.value,
@@ -434,25 +464,28 @@ export function useAppPersistence(deps: {
         deps.defaultShortcutBindings,
         deps.shortcutBindings.value,
       ),
-      // 空对象也要写入：合并落盘时若用 undefined 会跳过，磁盘上旧覆盖无法清除（恢复默认失效）
-      readerPaletteOverridesLight: {
-        ...deps.readerPaletteOverridesLight.value,
-      },
-      readerPaletteOverridesDark: {
-        ...deps.readerPaletteOverridesDark.value,
-      },
       readerPaletteColorEnabledOverrides: {
         ...deps.readerPaletteColorEnabledOverrides.value,
       },
       readerPaletteUserPresets: serializeReaderPaletteUserPresets(
         deps.readerPaletteUserPresets.value,
       ),
+      readerPaletteSelectedIdLight: parseReaderPaletteSelectedId(
+        deps.readerPaletteSelectedIdLight.value,
+      ),
+      readerPaletteSelectedIdDark: parseReaderPaletteSelectedId(
+        deps.readerPaletteSelectedIdDark.value,
+      ),
+      readerBackground: serializeReaderBackgroundState(
+        deps.readerBackground.value,
+      ),
       // 始终写入完整数组：PersistPayload 在与默认相同时返回 undefined，合并会跳过并保留磁盘旧表
       highlightColorsLight: [...deps.highlightColorsLight.value],
       highlightColorsDark: [...deps.highlightColorsDark.value],
       lineationColorsLight: [...deps.lineationColorsLight.value],
       lineationColorsDark: [...deps.lineationColorsDark.value],
-      highlightWordsByIndexGlobal: deps.highlightWordsByIndexGlobal.value,
+      // 空表也要写入：合并落盘时若用 undefined 会跳过，磁盘上旧收藏无法清除
+      highlightWordsByIndexGlobal: deps.highlightWordsByIndexGlobal.value ?? {},
       lineationLastColors:
         deps.lineationLastColors.value.marker ===
           DEFAULT_LINEATION_LAST_COLORS.marker &&
@@ -462,6 +495,10 @@ export function useAppPersistence(deps: {
           DEFAULT_LINEATION_LAST_COLORS.straight
           ? undefined
           : { ...deps.lineationLastColors.value },
+      highlightLastColor:
+        deps.highlightLastColor.value === DEFAULT_HIGHLIGHT_LAST_COLOR
+          ? undefined
+          : deps.highlightLastColor.value,
       ebookConvertOutputDir: deps.ebookConvertOutputDir.value,
       bookPackUnpackDir: deps.bookPackUnpackDir.value.trim(),
       bookPackPassword: deps.bookPackPassword.value,
@@ -1314,6 +1351,10 @@ export function useAppPersistence(deps: {
       if (typeof data.monacoSmoothScrolling === "boolean") {
         deps.monacoSmoothScrolling.value = data.monacoSmoothScrolling;
       }
+      deps.scrollbarTrackBehavior.value = parseScrollbarTrackBehavior(
+        data.scrollbarTrackBehavior,
+        data.disableScrollbarTrackJump,
+      );
       if (
         typeof data.mouseWheelScrollSensitivity === "number" &&
         Number.isFinite(data.mouseWheelScrollSensitivity)
@@ -1339,6 +1380,40 @@ export function useAppPersistence(deps: {
       }
       if (typeof data.readerClickMode === "boolean") {
         deps.readerClickMode.value = data.readerClickMode;
+      }
+      if (typeof data.readingRulerEnabled === "boolean") {
+        deps.readingRulerEnabled.value = data.readingRulerEnabled;
+      }
+      if (
+        typeof data.readingRulerFocusLines === "number" &&
+        Number.isFinite(data.readingRulerFocusLines)
+      ) {
+        deps.readingRulerFocusLines.value = clampReadingRulerFocusLines(
+          data.readingRulerFocusLines,
+        );
+      }
+      if (
+        typeof data.readingRulerDimOpacity === "number" &&
+        Number.isFinite(data.readingRulerDimOpacity)
+      ) {
+        deps.readingRulerDimOpacity.value = clampReadingRulerDimOpacity(
+          data.readingRulerDimOpacity,
+        );
+      }
+      if (typeof data.readingRulerDimStickyTitle === "boolean") {
+        deps.readingRulerDimStickyTitle.value = data.readingRulerDimStickyTitle;
+      }
+      if (typeof data.readingRulerTransitionEnabled === "boolean") {
+        deps.readingRulerTransitionEnabled.value =
+          data.readingRulerTransitionEnabled;
+      }
+      if (
+        typeof data.markdownImageHeightPx === "number" &&
+        Number.isFinite(data.markdownImageHeightPx)
+      ) {
+        deps.markdownImageHeightPx.value = clampMarkdownImageHeightPx(
+          data.markdownImageHeightPx,
+        );
       }
       if (typeof data.chapterNavToolbarEnabled === "boolean") {
         deps.chapterNavToolbarEnabled.value = data.chapterNavToolbarEnabled;
@@ -1399,20 +1474,23 @@ export function useAppPersistence(deps: {
       data.shortcutBindings,
     );
 
-    deps.readerPaletteOverridesLight.value = data.readerPaletteOverridesLight
-      ? { ...data.readerPaletteOverridesLight }
-      : {};
-    deps.readerPaletteOverridesDark.value = data.readerPaletteOverridesDark
-      ? { ...data.readerPaletteOverridesDark }
-      : {};
     deps.readerPaletteColorEnabledOverrides.value =
       data.readerPaletteColorEnabledOverrides
         ? { ...data.readerPaletteColorEnabledOverrides }
         : {};
+    deps.readerBackground.value = parseReaderBackgroundState(
+      data.readerBackground,
+    );
     const loadedUserPresets = parseReaderPaletteUserPresets(
       data.readerPaletteUserPresets,
     );
     deps.readerPaletteUserPresets.value = loadedUserPresets;
+    deps.readerPaletteSelectedIdLight.value = parseReaderPaletteSelectedId(
+      data.readerPaletteSelectedIdLight,
+    );
+    deps.readerPaletteSelectedIdDark.value = parseReaderPaletteSelectedId(
+      data.readerPaletteSelectedIdDark,
+    );
 
     const parsedHL = parseHighlightColorsArray(data.highlightColorsLight);
     deps.highlightColorsLight.value = mergeHighlightColors(
@@ -1443,6 +1521,11 @@ export function useAppPersistence(deps: {
     deps.lineationLastColors.value = clampLineationLastColorsToCount(
       parseLineationLastColors(data.lineationLastColors),
       deps.lineationColorsLight.value.length,
+    );
+
+    deps.highlightLastColor.value = clampHighlightLastColorToCount(
+      parseHighlightLastColor(data.highlightLastColor),
+      deps.highlightColorsLight.value.length,
     );
 
     const normalizedRules = normalizeLoadedChapterRules(data.chapterRules);
@@ -1738,6 +1821,12 @@ export function useAppPersistence(deps: {
       bookPackUnpackDirKeyPresent,
       characterPortraitCacheDirKeyPresent,
     } = loadPersistedSettings();
+    /**
+     * 须在首次 `await` 之前同步加载：设置里的「打开时间」排序会立刻触发侧栏快照；
+     * 若等 hydrate 之后再 loadFileMeta，会在空 meta 上拍快照，启动后顺序错乱。
+     */
+    loadRecentFiles();
+    loadFileMeta();
     await hydrateVoiceReadSecretsFromVault();
     await hydrateTranslationSecretsFromVault();
     settingsLoaded.value = true;
@@ -1768,8 +1857,6 @@ export function useAppPersistence(deps: {
     if (needDefaultSettingsPersist) {
       persistSettings();
     }
-    loadRecentFiles();
-    loadFileMeta();
     if (!storageSyncBound) {
       window.addEventListener("storage", onStorageSync);
       storageSyncBound = true;

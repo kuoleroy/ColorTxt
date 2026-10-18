@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import IconButton from "../../components/IconButton.vue";
-import SidebarViewButton from "../../components/SidebarViewButton.vue";
+import MinimalistViewButton from "../../components/MinimalistViewButton.vue";
 import HeaderFontToolbar from "../../components/HeaderFontToolbar.vue";
 import HeaderFormatToolbar from "../../components/HeaderFormatToolbar.vue";
 import AppShellMenuTeleport from "../../components/AppShellMenuTeleport.vue";
@@ -13,20 +13,22 @@ import {
 } from "../../constants/appHeaderLayout";
 import { icons } from "../../icons";
 import {
+  readingRulerButtonTitle,
   readerClickModeButtonTitle,
+  readerClickModeButtonTitleWithRuler,
   readerSelectModeButtonTitle,
+  readerSelectModeButtonTitleWithRuler,
 } from "../../constants/appUi";
 import type {
   TextConvertWidthMode,
   TextConvertZhMode,
 } from "@shared/textConvertTypes";
 import type { ShortcutBindingMap } from "../../services/shortcutRegistry";
-import { titleWithShortcut } from "../../services/shortcutUtils";
+import { titleWithShortcut, acceleratorToDisplayText } from "../../services/shortcutUtils";
 
 const props = withDefaults(
   defineProps<{
     currentTheme: string;
-    showSidebar: boolean;
     inFullscreen?: boolean;
     inMinimalist?: boolean;
     canIncreaseFont: boolean;
@@ -56,8 +58,6 @@ const props = withDefaults(
     colorSchemeShortcutLabel?: string;
     /** 查找菜单项右侧快捷键文案 */
     findShortcutLabel?: string;
-    /** 极简视图菜单项右侧快捷键文案 */
-    minimalistShortcutLabel?: string;
     /** 切换主题色按钮 title 中的快捷键文案（如 F2） */
     themeShortcutLabel?: string;
     readerEditMode?: boolean;
@@ -65,11 +65,15 @@ const props = withDefaults(
     readerClickMode?: boolean;
     /** 按住 Alt 临时切换交互模式 */
     readerClickModeAltHeld?: boolean;
+    /** 阅读尺（聚焦行淡化） */
+    readingRulerEnabled?: boolean;
     canEnterReaderEditMode?: boolean;
     /** 保存章节缓存中 */
     readerChapterSaving?: boolean;
     /** 有已启用的文本替换规则时工具栏按钮为激活态 */
     textReplaceActive?: boolean;
+    /** 当前有正文可进入摸鱼模式 */
+    canEnterStealth?: boolean;
     shortcutBindings: ShortcutBindingMap;
   }>(),
   {
@@ -88,20 +92,20 @@ const props = withDefaults(
     settingsShortcutLabel: "",
     colorSchemeShortcutLabel: "",
     findShortcutLabel: "",
-    minimalistShortcutLabel: "",
     themeShortcutLabel: "",
     readerEditMode: false,
     readerClickMode: false,
     readerClickModeAltHeld: false,
+    readingRulerEnabled: false,
     canEnterReaderEditMode: false,
     readerChapterSaving: false,
     textReplaceActive: false,
+    canEnterStealth: false,
   },
 );
 
 const emit = defineEmits<{
   changeTheme: [theme: string];
-  toggleSidebar: [];
   toggleMinimalist: [];
   toggleFullscreen: [];
   setMonacoFont: [fontFamily: string];
@@ -130,8 +134,10 @@ const emit = defineEmits<{
   toggleBookshelf: [];
   toggleReaderEdit: [];
   toggleReaderClickMode: [];
+  toggleReadingRuler: [];
   saveReaderChapter: [];
   openTextReplace: [];
+  enterStealthReader: [];
 }>();
 
 const vrFormatLock = computed(() => props.voiceReadHeaderLocked);
@@ -152,6 +158,14 @@ const editModeTitle = computed(() =>
     isMacPlatform,
   ),
 );
+const readingRulerTitle = computed(() =>
+  props.voiceReadActive
+    ? `${readingRulerButtonTitle}\n\n语音朗读中不可使用阅读尺`
+    : readingRulerButtonTitle,
+);
+const readingRulerRuntimeOn = computed(
+  () => props.readingRulerEnabled === true && !props.voiceReadActive,
+);
 const fullscreenTitle = computed(() =>
   titleWithShortcut(
     props.inFullscreen ? "退出全屏" : "全屏阅读",
@@ -161,8 +175,12 @@ const fullscreenTitle = computed(() =>
 );
 const readerClickModeTitle = computed(() =>
   props.readerClickMode
-    ? readerClickModeButtonTitle
-    : readerSelectModeButtonTitle,
+    ? readingRulerRuntimeOn.value
+      ? readerClickModeButtonTitleWithRuler
+      : readerClickModeButtonTitle
+    : readingRulerRuntimeOn.value
+      ? readerSelectModeButtonTitleWithRuler
+      : readerSelectModeButtonTitle,
 );
 const readerClickModeAriaLabel = computed(() => {
   const base = props.readerClickMode
@@ -219,15 +237,22 @@ function onToggleFindFromToolbar() {
   emit("toggleFind");
 }
 
-function onToggleMinimalistFromToolbar() {
-  closeMoreMenu();
-  emit("toggleMinimalist");
-}
-
 function onOpenTextReplace() {
   closeMoreMenu();
   emit("openTextReplace");
 }
+
+function onEnterStealthReader() {
+  closeMoreMenu();
+  emit("enterStealthReader");
+}
+
+const stealthShortcutLabel = computed(() =>
+  acceleratorToDisplayText(
+    props.shortcutBindings.enterStealthReader,
+    isMacPlatform,
+  ),
+);
 </script>
 
 <template>
@@ -256,6 +281,21 @@ function onOpenTextReplace() {
         :aria-label="editModeTitle"
         :disabled="!readerEditMode && !canEnterReaderEditMode"
         @click="emit('toggleReaderEdit')"
+      />
+      <span
+        v-if="!readerEditMode"
+        class="toolbarDivider"
+        aria-hidden="true"
+      />
+      <IconButton
+        v-if="!readerEditMode"
+        :icon-html="icons.readingRuler"
+        :active="readingRulerRuntimeOn"
+        :pressed="readingRulerRuntimeOn"
+        :title="readingRulerTitle"
+        aria-label="切换阅读尺"
+        :disabled="voiceReadActive"
+        @click="emit('toggleReadingRuler')"
       />
       <IconButton
         v-if="!readerEditMode"
@@ -369,12 +409,10 @@ function onOpenTextReplace() {
           :aria-label="themeToggleTitle"
           @click="emit('changeTheme', currentTheme === 'vs' ? 'vs-dark' : 'vs')"
         />
-        <SidebarViewButton
-          v-if="!inFullscreen"
-          :show-sidebar="showSidebar"
+        <MinimalistViewButton
           :minimalist="inMinimalist"
+          :disabled="inFullscreen"
           :shortcut-bindings="shortcutBindings"
-          @toggle-sidebar="emit('toggleSidebar')"
           @toggle-minimalist="emit('toggleMinimalist')"
         />
         <IconButton
@@ -462,28 +500,6 @@ function onOpenTextReplace() {
         type="button"
         class="appShellMenuItem"
         role="menuitem"
-        @click="onToggleMinimalistFromToolbar"
-      >
-        <span
-          class="appShellMenuIconSlot"
-          v-html="
-            inMinimalist
-              ? icons.leaveMinimalistView
-              : icons.enterMinimalistView
-          "
-        />
-        <span class="appShellMenuLabel">{{
-          inMinimalist ? "退出极简视图" : "极简视图"
-        }}</span>
-        <span v-if="minimalistShortcutLabel" class="appShellMenuShortcut">{{
-          minimalistShortcutLabel
-        }}</span>
-      </button>
-      <div class="appShellMenuDivider" role="separator" />
-      <button
-        type="button"
-        class="appShellMenuItem"
-        role="menuitem"
         @click="onToggleFindFromToolbar"
       >
         <span class="appShellMenuIconSlot" v-html="icons.find" />
@@ -518,6 +534,22 @@ function onOpenTextReplace() {
         <span class="appShellMenuLabel">配色</span>
         <span v-if="colorSchemeShortcutLabel" class="appShellMenuShortcut">{{
           colorSchemeShortcutLabel
+        }}</span>
+      </button>
+      <button
+        type="button"
+        class="appShellMenuItem"
+        role="menuitem"
+        :disabled="!canEnterStealth"
+        @click="onEnterStealthReader"
+      >
+        <span
+          class="appShellMenuIconSlot appShellMenuIconSlot--colorful"
+          v-html="icons.stealthMode"
+        />
+        <span class="appShellMenuLabel">摸鱼模式</span>
+        <span v-if="stealthShortcutLabel" class="appShellMenuShortcut">{{
+          stealthShortcutLabel
         }}</span>
       </button>
     </AppShellMenuTeleport>

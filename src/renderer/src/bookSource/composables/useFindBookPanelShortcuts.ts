@@ -112,11 +112,18 @@ export function useFindBookPanelShortcuts(deps: {
         openFindBook: () => {
           deps.goMain();
         },
+        enterStealthReader: () => {},
         toggleFullscreen: () => {},
         increaseFontSize: () => {},
         decreaseFontSize: () => {},
         increaseLineHeight: () => {},
         decreaseLineHeight: () => {},
+        increaseLetterSpacing: () => {},
+        decreaseLetterSpacing: () => {},
+        increaseParagraphSpacing: () => {},
+        decreaseParagraphSpacing: () => {},
+        increaseHorizontalInset: () => {},
+        decreaseHorizontalInset: () => {},
         toggleSidebar: () => {},
         toggleMinimalistView: () => {},
         toggleTheme: () => {
@@ -148,6 +155,9 @@ export function useFindBookPanelShortcuts(deps: {
       (action) =>
         deps.showBookReader.value &&
         !PANEL_ACTIONS_WHEN_READER_OPEN.has(action),
+      undefined,
+      undefined,
+      false,
     );
   }
 

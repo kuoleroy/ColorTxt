@@ -50,11 +50,21 @@ import {
   defaultFullscreenShowSystemTime,
   defaultMonacoCjkWrapOptimize,
   defaultMonacoSmoothScrolling,
+  defaultScrollbarTrackBehavior,
   defaultMouseWheelScrollSensitivity,
   defaultFastScrollSensitivity,
   clampMouseWheelScrollSensitivity,
   clampFastScrollSensitivity,
   defaultStickyChapterTitleEnabled,
+  defaultReadingRulerEnabled,
+  defaultReadingRulerFocusLines,
+  defaultReadingRulerDimOpacity,
+  defaultReadingRulerDimStickyTitle,
+  defaultReadingRulerTransitionEnabled,
+  clampReadingRulerFocusLines,
+  clampReadingRulerDimOpacity,
+  defaultMarkdownImageHeightPx,
+  clampMarkdownImageHeightPx,
   defaultChapterNavToolbarEnabled,
   defaultChapterCharCountExact,
   defaultReaderEditShowLineNumbers,
@@ -74,6 +84,9 @@ import {
   defaultTxtrDelimitedMatchCrossLine,
   maxLineHeightMultipleForFontSize,
   persistKey,
+  fontPickerDistinguishWeightsKey,
+  fontPickerListModeResetEvent,
+  systemFontFacePinsKey,
   skipUnloadPersistenceSessionKey,
   APP_DISPLAY_NAME,
   type ChapterTitleBlankMode,
@@ -98,6 +111,7 @@ import {
   type SelectionToolbarButtons,
 } from "../constants/selectionToolbar";
 import { appAlert } from "../services/appDialog";
+import { READER_EDITOR_DEFAULT_FONT_FAMILY } from "../monaco/readerEditorOptions";
 import { getBuiltinEmbeddingBlockMessage } from "../ai/embeddingReady";
 import { icons } from "../icons";
 import {
@@ -145,10 +159,17 @@ export type SettingsApplyPayload = {
   fullscreenReaderWidthPercent: number;
   fullscreenShowSystemTime: boolean;
   monacoSmoothScrolling: boolean;
+  scrollbarTrackBehavior: import("../constants/appUi").ScrollbarTrackBehavior;
   monacoCjkWrapOptimize: boolean;
   mouseWheelScrollSensitivity: number;
   fastScrollSensitivity: number;
   stickyChapterTitleEnabled: boolean;
+  readingRulerEnabled: boolean;
+  readingRulerFocusLines: number;
+  readingRulerDimOpacity: number;
+  readingRulerDimStickyTitle: boolean;
+  readingRulerTransitionEnabled: boolean;
+  markdownImageHeightPx: number;
   chapterNavToolbarEnabled: boolean;
   chapterCharCountExact: boolean;
   readerEditShowLineNumbers: boolean;
@@ -156,6 +177,7 @@ export type SettingsApplyPayload = {
   editAutoRefreshChapterList: boolean;
   aiSmartFormat: AiSmartFormatSettings;
   fontSize: number;
+  fontFamily: string;
   lineHeightMultiple: number;
   lineSpacingPx: number;
   letterSpacingPx: number;
@@ -192,15 +214,24 @@ const props = defineProps<{
   fullscreenReaderWidthPercent: number;
   fullscreenShowSystemTime: boolean;
   readerFontSize: number;
+  monacoFontFamily: string;
+  pinnedOtherFonts: string[];
   readerLineHeightMultiple: number;
   readerLineSpacingPx: number;
   readerLetterSpacingPx: number;
   readerHorizontalInsetPx: number;
   monacoSmoothScrolling: boolean;
+  scrollbarTrackBehavior: import("../constants/appUi").ScrollbarTrackBehavior;
   monacoCjkWrapOptimize: boolean;
   mouseWheelScrollSensitivity: number;
   fastScrollSensitivity: number;
   stickyChapterTitleEnabled: boolean;
+  readingRulerEnabled: boolean;
+  readingRulerFocusLines: number;
+  readingRulerDimOpacity: number;
+  readingRulerDimStickyTitle: boolean;
+  readingRulerTransitionEnabled: boolean;
+  markdownImageHeightPx: number;
   chapterNavToolbarEnabled: boolean;
   chapterCharCountExact: boolean;
   readerEditShowLineNumbers: boolean;
@@ -233,6 +264,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   apply: [payload: SettingsApplyPayload];
+  togglePinOtherFont: [fontName: string];
   openReadingData: [];
   openDictionaryManage: [];
   openWebSearchManage: [];
@@ -265,17 +297,27 @@ const draftChapterMinCharCount = ref(defaultChapterMinCharCount);
 const draftFullscreenReaderWidthPercent = ref(50);
 const draftFullscreenShowSystemTime = ref(defaultFullscreenShowSystemTime);
 const draftFontSize = ref(14);
+const draftFontFamily = ref(READER_EDITOR_DEFAULT_FONT_FAMILY);
 const draftLineHeightMultiple = ref(1.5);
 const draftLineSpacingPx = ref(defaultLineSpacingPx);
 const draftLetterSpacingPx = ref(defaultLetterSpacingPx);
 const draftReaderHorizontalInsetPx = ref(defaultReaderHorizontalInsetPx);
 const draftMonacoSmoothScrolling = ref(true);
+const draftScrollbarTrackBehavior = ref(defaultScrollbarTrackBehavior);
 const draftMonacoCjkWrapOptimize = ref(defaultMonacoCjkWrapOptimize);
 const draftMouseWheelScrollSensitivity = ref(
   defaultMouseWheelScrollSensitivity,
 );
 const draftFastScrollSensitivity = ref(defaultFastScrollSensitivity);
 const draftStickyChapterTitleEnabled = ref(defaultStickyChapterTitleEnabled);
+const draftReadingRulerEnabled = ref(defaultReadingRulerEnabled);
+const draftReadingRulerFocusLines = ref(defaultReadingRulerFocusLines);
+const draftReadingRulerDimOpacity = ref(defaultReadingRulerDimOpacity);
+const draftReadingRulerDimStickyTitle = ref(defaultReadingRulerDimStickyTitle);
+const draftReadingRulerTransitionEnabled = ref(
+  defaultReadingRulerTransitionEnabled,
+);
+const draftMarkdownImageHeightPx = ref(defaultMarkdownImageHeightPx);
 const draftChapterNavToolbarEnabled = ref(defaultChapterNavToolbarEnabled);
 const draftChapterCharCountExact = ref(defaultChapterCharCountExact);
 const draftReaderEditShowLineNumbers = ref(defaultReaderEditShowLineNumbers);
@@ -348,6 +390,7 @@ function syncDraftFromProps() {
   draftFullscreenReaderWidthPercent.value = props.fullscreenReaderWidthPercent;
   draftFullscreenShowSystemTime.value = props.fullscreenShowSystemTime;
   draftFontSize.value = props.readerFontSize;
+  draftFontFamily.value = props.monacoFontFamily;
   draftLineHeightMultiple.value = clampLineHeightMultipleForFontSize(
     props.readerFontSize,
     props.readerLineHeightMultiple,
@@ -358,6 +401,7 @@ function syncDraftFromProps() {
     props.readerHorizontalInsetPx,
   );
   draftMonacoSmoothScrolling.value = props.monacoSmoothScrolling;
+  draftScrollbarTrackBehavior.value = props.scrollbarTrackBehavior;
   draftMonacoCjkWrapOptimize.value = props.monacoCjkWrapOptimize;
   draftMouseWheelScrollSensitivity.value = clampMouseWheelScrollSensitivity(
     props.mouseWheelScrollSensitivity,
@@ -366,6 +410,19 @@ function syncDraftFromProps() {
     props.fastScrollSensitivity,
   );
   draftStickyChapterTitleEnabled.value = props.stickyChapterTitleEnabled;
+  draftReadingRulerEnabled.value = props.readingRulerEnabled;
+  draftReadingRulerFocusLines.value = clampReadingRulerFocusLines(
+    props.readingRulerFocusLines,
+  );
+  draftReadingRulerDimOpacity.value = clampReadingRulerDimOpacity(
+    props.readingRulerDimOpacity,
+  );
+  draftReadingRulerDimStickyTitle.value = props.readingRulerDimStickyTitle;
+  draftReadingRulerTransitionEnabled.value =
+    props.readingRulerTransitionEnabled;
+  draftMarkdownImageHeightPx.value = clampMarkdownImageHeightPx(
+    props.markdownImageHeightPx,
+  );
   draftChapterNavToolbarEnabled.value = props.chapterNavToolbarEnabled;
   draftChapterCharCountExact.value = props.chapterCharCountExact;
   draftReaderEditShowLineNumbers.value = props.readerEditShowLineNumbers;
@@ -557,6 +614,7 @@ function resetGeneralDraft() {
 
 function resetReadingDraft() {
   draftFontSize.value = defaultReaderFontSize;
+  draftFontFamily.value = READER_EDITOR_DEFAULT_FONT_FAMILY;
   draftLineHeightMultiple.value = clampLineHeightMultipleForFontSize(
     defaultReaderFontSize,
     defaultReaderLineHeightMultiple,
@@ -565,10 +623,18 @@ function resetReadingDraft() {
   draftLetterSpacingPx.value = defaultLetterSpacingPx;
   draftReaderHorizontalInsetPx.value = defaultReaderHorizontalInsetPx;
   draftMonacoSmoothScrolling.value = defaultMonacoSmoothScrolling;
+  draftScrollbarTrackBehavior.value = defaultScrollbarTrackBehavior;
   draftMonacoCjkWrapOptimize.value = defaultMonacoCjkWrapOptimize;
   draftMouseWheelScrollSensitivity.value = defaultMouseWheelScrollSensitivity;
   draftFastScrollSensitivity.value = defaultFastScrollSensitivity;
   draftStickyChapterTitleEnabled.value = defaultStickyChapterTitleEnabled;
+  draftReadingRulerEnabled.value = defaultReadingRulerEnabled;
+  draftReadingRulerFocusLines.value = defaultReadingRulerFocusLines;
+  draftReadingRulerDimOpacity.value = defaultReadingRulerDimOpacity;
+  draftReadingRulerDimStickyTitle.value = defaultReadingRulerDimStickyTitle;
+  draftReadingRulerTransitionEnabled.value =
+    defaultReadingRulerTransitionEnabled;
+  draftMarkdownImageHeightPx.value = defaultMarkdownImageHeightPx;
   draftChapterNavToolbarEnabled.value = defaultChapterNavToolbarEnabled;
   draftChapterTitleBlankMode.value =
     defaultChapterTitleBlankMode;
@@ -583,6 +649,12 @@ function resetReadingDraft() {
   draftTimedScrollRange.value = defaultTimedScrollRange;
   draftTimedScrollIntervalMs.value = defaultTimedScrollIntervalMs;
   draftSelectionToolbarButtons.value = { ...defaultSelectionToolbarButtons };
+  try {
+    localStorage.setItem(fontPickerDistinguishWeightsKey, "0");
+  } catch {
+    /* ignore */
+  }
+  window.dispatchEvent(new Event(fontPickerListModeResetEvent));
 }
 
 function resetEditDraft() {
@@ -790,6 +862,7 @@ async function onConfirm() {
     fullscreenReaderWidthPercent: draftFullscreenReaderWidthPercent.value,
     fullscreenShowSystemTime: draftFullscreenShowSystemTime.value,
     monacoSmoothScrolling: draftMonacoSmoothScrolling.value,
+    scrollbarTrackBehavior: draftScrollbarTrackBehavior.value,
     monacoCjkWrapOptimize: draftMonacoCjkWrapOptimize.value,
     mouseWheelScrollSensitivity: clampMouseWheelScrollSensitivity(
       draftMouseWheelScrollSensitivity.value,
@@ -798,6 +871,18 @@ async function onConfirm() {
       draftFastScrollSensitivity.value,
     ),
     stickyChapterTitleEnabled: draftStickyChapterTitleEnabled.value,
+    readingRulerEnabled: draftReadingRulerEnabled.value,
+    readingRulerFocusLines: clampReadingRulerFocusLines(
+      draftReadingRulerFocusLines.value,
+    ),
+    readingRulerDimOpacity: clampReadingRulerDimOpacity(
+      draftReadingRulerDimOpacity.value,
+    ),
+    readingRulerDimStickyTitle: draftReadingRulerDimStickyTitle.value,
+    readingRulerTransitionEnabled: draftReadingRulerTransitionEnabled.value,
+    markdownImageHeightPx: clampMarkdownImageHeightPx(
+      draftMarkdownImageHeightPx.value,
+    ),
     chapterNavToolbarEnabled: draftChapterNavToolbarEnabled.value,
     chapterCharCountExact: draftChapterCharCountExact.value,
     readerEditShowLineNumbers: draftReaderEditShowLineNumbers.value,
@@ -805,6 +890,7 @@ async function onConfirm() {
     editAutoRefreshChapterList: draftEditAutoRefreshChapterList.value,
     aiSmartFormat: { ...draftAiSmartFormat.value },
     fontSize: draftFontSize.value,
+    fontFamily: draftFontFamily.value,
     lineHeightMultiple: draftLineHeightMultiple.value,
     lineSpacingPx: clampLineSpacingPx(draftLineSpacingPx.value),
     letterSpacingPx: clampLetterSpacingPx(draftLetterSpacingPx.value),
@@ -905,9 +991,24 @@ async function onClearCache() {
       // 保留原 settings 字符串
     }
   }
+  /** 与界面设置同类的独立 UI 偏好，清缓存后仍保留 */
+  let savedFontListMode: string | null = null;
+  let savedFontPins: string | null = null;
+  try {
+    savedFontListMode = localStorage.getItem(fontPickerDistinguishWeightsKey);
+    savedFontPins = localStorage.getItem(systemFontFacePinsKey);
+  } catch {
+    /* ignore */
+  }
   try {
     localStorage.clear();
     if (saved !== null) localStorage.setItem(persistKey, saved);
+    if (savedFontListMode !== null) {
+      localStorage.setItem(fontPickerDistinguishWeightsKey, savedFontListMode);
+    }
+    if (savedFontPins !== null) {
+      localStorage.setItem(systemFontFacePinsKey, savedFontPins);
+    }
   } catch {
     // ignore
   }
@@ -955,6 +1056,8 @@ async function onClearCache() {
 
             <SettingsReadingPanel
               v-show="activeTab === 'reading'"
+              v-model:draft-font-family="draftFontFamily"
+              :pinned-other-fonts="pinnedOtherFonts"
               v-model:draft-font-size="draftFontSize"
               v-model:draft-line-height-multiple="draftLineHeightMultiple"
               v-model:draft-line-spacing-px="draftLineSpacingPx"
@@ -963,6 +1066,7 @@ async function onClearCache() {
                 draftReaderHorizontalInsetPx
               "
               v-model:draft-monaco-smooth-scrolling="draftMonacoSmoothScrolling"
+              v-model:draft-scrollbar-track-behavior="draftScrollbarTrackBehavior"
               v-model:draft-monaco-cjk-wrap-optimize="draftMonacoCjkWrapOptimize"
               v-model:draft-mouse-wheel-scroll-sensitivity="
                 draftMouseWheelScrollSensitivity
@@ -971,6 +1075,20 @@ async function onClearCache() {
               v-model:draft-sticky-chapter-title-enabled="
                 draftStickyChapterTitleEnabled
               "
+              v-model:draft-reading-ruler-enabled="draftReadingRulerEnabled"
+              v-model:draft-reading-ruler-focus-lines="
+                draftReadingRulerFocusLines
+              "
+              v-model:draft-reading-ruler-dim-opacity="
+                draftReadingRulerDimOpacity
+              "
+              v-model:draft-reading-ruler-dim-sticky-title="
+                draftReadingRulerDimStickyTitle
+              "
+              v-model:draft-reading-ruler-transition-enabled="
+                draftReadingRulerTransitionEnabled
+              "
+              v-model:draft-markdown-image-height-px="draftMarkdownImageHeightPx"
               v-model:draft-chapter-nav-toolbar-enabled="
                 draftChapterNavToolbarEnabled
               "
@@ -1005,6 +1123,7 @@ async function onClearCache() {
                 draftSelectionToolbarButtons
               "
               :monaco-custom-highlight="monacoCustomHighlight"
+              @toggle-pin-other-font="emit('togglePinOtherFont', $event)"
               @open-dictionary-manage="emit('openDictionaryManage')"
               @open-web-search-manage="emit('openWebSearchManage')"
               @open-translate-manage="emit('openTranslateManage')"
