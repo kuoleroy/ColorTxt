@@ -6,13 +6,21 @@ import type {
   VoiceReadSynthesisResult,
   VoiceReadVoiceOption,
 } from "@shared/voiceReadSynthesis";
+import { audiocppTtsProvider } from "./providers/audiocppProvider";
 import { dashscopeTtsProvider } from "./providers/dashscopeProvider";
 import { edgeTtsProvider } from "./providers/edgeProvider";
 import { mimoTtsProvider } from "./providers/mimoProvider";
 import { minimaxTtsProvider } from "./providers/minimaxProvider";
+import { voiceStudioTtsProvider } from "./providers/voiceStudioProvider";
 import { volcengineTtsProvider } from "./providers/volcengineProvider";
 import { winSapiTtsProvider } from "./providers/winSapiProvider";
 import type { VoiceReadTtsProvider } from "./providers/types";
+
+const WINDOWS_PROVIDERS: VoiceReadTtsProvider[] = [
+  winSapiTtsProvider,
+  voiceStudioTtsProvider,
+  audiocppTtsProvider,
+];
 
 const PROVIDERS: VoiceReadTtsProvider[] = [
   edgeTtsProvider,
@@ -20,7 +28,7 @@ const PROVIDERS: VoiceReadTtsProvider[] = [
   minimaxTtsProvider,
   mimoTtsProvider,
   volcengineTtsProvider,
-  ...(process.platform === "win32" ? [winSapiTtsProvider] : []),
+  ...(process.platform === "win32" ? WINDOWS_PROVIDERS : []),
 ];
 
 const PROVIDER_MAP = new Map<VoiceReadEngineId, VoiceReadTtsProvider>(

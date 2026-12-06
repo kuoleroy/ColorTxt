@@ -32,7 +32,10 @@ import {
 import { speakCharacterVoiceSample } from "../services/voiceRead/voiceReadCharacterPreview";
 import { normalizeVolcengineSpeechModePair } from "@shared/voiceReadVolcengineAudio";
 import { fetchMinimaxVoiceCatalog } from "../services/voiceRead/minimaxVoiceCatalog";
-import { fetchWinSapiVoiceCatalog } from "../services/voiceRead/winSapiVoiceCatalog";
+import {
+  fetchLocalVoiceCatalog,
+  isLocalVoiceCatalogEngine,
+} from "../services/voiceRead/localVoiceCatalog";
 import { VoiceReadLinePlayer } from "../services/voiceRead/voiceReadLinePlayer";
 import {
   getVoiceGroupsForEngine,
@@ -224,8 +227,11 @@ watch(
     if (engine === "minimax" && apiKey) {
       void fetchMinimaxVoiceCatalog(props.voiceReadSettings.engineConfig);
     }
-    if (engine === "winSapi") {
-      void fetchWinSapiVoiceCatalog(props.voiceReadSettings.engineConfig);
+    if (isLocalVoiceCatalogEngine(engine)) {
+      void fetchLocalVoiceCatalog(
+        engine,
+        props.voiceReadSettings.engineConfig,
+      );
     }
   },
   { immediate: true },

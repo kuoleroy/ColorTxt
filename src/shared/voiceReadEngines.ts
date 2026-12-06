@@ -25,6 +25,8 @@ export type VoiceReadEngineId =
   | "system"
   | "edge"
   | "winSapi"
+  | "voiceStudio"
+  | "audiocpp"
   | "dashscope"
   | "minimax"
   | "mimo"
@@ -89,6 +91,30 @@ const ENGINE_LIST_BASE: VoiceReadEngineMetaBase[] = [
     id: "winSapi",
     label: "讲述人自然语音",
     description: "免费离线，通过 Windows SAPI5 调用本机音色",
+    kind: "ipc",
+    auth: "none",
+    supportsRate: true,
+    supportsPitch: false,
+    voiceSource: "dynamic",
+    audioFormat: "wav",
+    shortChunks: false,
+  },
+  {
+    id: "voiceStudio",
+    label: "VoiceStudio",
+    description: "本地语音克隆（VoiceStudio），完全离线，音色在下方选择",
+    kind: "ipc",
+    auth: "none",
+    supportsRate: true,
+    supportsPitch: false,
+    voiceSource: "dynamic",
+    audioFormat: "wav",
+    shortChunks: false,
+  },
+  {
+    id: "audiocpp",
+    label: "本地模型库",
+    description: "audio.cpp 引擎，直接加载本机 GGUF 模型，离线多音色",
     kind: "ipc",
     auth: "none",
     supportsRate: true,
@@ -241,11 +267,31 @@ export function voiceReadEngineSupportsMultiVoiceScheme(
   return isMimoTtsPresetModel(normalizeMimoTtsModel(config.mimoModel));
 }
 
+/** 依赖本机可执行文件 / 系统语音的引擎，仅 Windows 可用 */
+const WINDOWS_ONLY_ENGINES: ReadonlySet<VoiceReadEngineId> = new Set([
+  "winSapi",
+  "voiceStudio",
+  "audiocpp",
+]);
+
+/** 音色列表来自本机服务或系统，需要运行时拉取（设置页会显示提示区） */
+const LOCAL_VOICE_CATALOG_ENGINES: ReadonlySet<VoiceReadEngineId> = new Set([
+  "winSapi",
+  "voiceStudio",
+  "audiocpp",
+]);
+
+export function voiceReadEngineUsesLocalCatalog(
+  engine: VoiceReadEngineId,
+): boolean {
+  return LOCAL_VOICE_CATALOG_ENGINES.has(engine);
+}
+
 /** Windows 专用引擎在非 Win 平台不可用 */
 export function voiceReadEngineAvailableOnPlatform(
   engine: VoiceReadEngineId,
 ): boolean {
-  if (engine !== "winSapi") return true;
+  if (!WINDOWS_ONLY_ENGINES.has(engine)) return true;
   if (typeof process !== "undefined" && process.platform) {
     return process.platform === "win32";
   }

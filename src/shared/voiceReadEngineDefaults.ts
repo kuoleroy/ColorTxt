@@ -42,6 +42,12 @@ export const VOICE_READ_ENGINE_DEFAULTS: Record<
   winSapi: {
     voiceId: "",
   },
+  voiceStudio: {
+    voiceId: "",
+  },
+  audiocpp: {
+    voiceId: "",
+  },
   dashscope: {
     voiceId: "Eldric Sage",
     model: "qwen3-tts-instruct-flash",

@@ -9,6 +9,7 @@ import {
   type VoiceReadEngineId,
 } from "@shared/voiceReadEngines";
 import type { VoiceReadSettings } from "../../constants/voiceRead";
+import { isLocalVoiceCatalogEngine } from "./localVoiceCatalog";
 import {
   VOICE_READ_CHUNK_UNITS_DEFAULT,
   VOICE_READ_CHUNK_UNITS_EDGE,
@@ -34,8 +35,8 @@ export function voiceReadChunkUnitsForEngine(engine: VoiceReadEngineId): number 
 export function voiceReadRequiresSerialChunkFetch(
   settings: VoiceReadSettings,
 ): boolean {
-  // Windows SAPI COM / PowerShell 桥不宜并行多段合成
-  if (settings.engine === "winSapi") return true;
+  // 本机引擎（SAPI COM / VoiceStudio / audio.cpp）串行更稳，也避免抢显存
+  if (isLocalVoiceCatalogEngine(settings.engine)) return true;
   if (settings.engine !== "mimo") return false;
   return isMimoTtsVoiceCloneModel(
     normalizeMimoTtsModel(settings.engineConfig.mimoModel),

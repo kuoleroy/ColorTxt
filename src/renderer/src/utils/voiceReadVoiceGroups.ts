@@ -29,7 +29,10 @@ import {
 import { mimoVoiceGroupsToSelectItems } from "./voiceReadMimoVoiceSelect";
 import { MINIMAX_TTS_VOICES } from "../constants/voiceReadMinimax";
 import { minimaxVoiceCatalog } from "../services/voiceRead/minimaxVoiceCatalog";
-import { winSapiVoiceCatalog } from "../services/voiceRead/winSapiVoiceCatalog";
+import {
+  isLocalVoiceCatalogEngine,
+  localVoiceOptions,
+} from "../services/voiceRead/localVoiceCatalog";
 import {
   findMimoTtsVoice,
   MIMO_TTS_VOICES,
@@ -292,6 +295,12 @@ export function listVoiceOptionsForEngine(
         id: v.id,
         label: v.label,
       }));
+    case "voiceStudio":
+    case "audiocpp":
+      return localVoiceOptions(engine).map((v) => ({
+        id: v.id,
+        label: v.label,
+      }));
     case "dashscope":
       return DASHSCOPE_TTS_VOICES.map((v) => ({ id: v.id, label: v.label }));
     case "minimax":
@@ -377,7 +386,7 @@ function minimaxVoiceOptions(): readonly VoiceReadVoiceOption[] {
 }
 
 function winSapiVoiceOptions(): readonly VoiceReadVoiceOption[] {
-  return winSapiVoiceCatalog.value ?? [];
+  return localVoiceOptions("winSapi");
 }
 
 function groupWinSapiVoices(
@@ -482,6 +491,19 @@ export function resolveDefaultVoicePatchForEngine(
   let singleVoiceId = defaultSingleVoiceIdForEngine(engine);
   if (engine === "system") {
     singleVoiceId = systemVoices[0]?.voiceURI ?? "";
+  }
+  if (isLocalVoiceCatalogEngine(engine) && engine !== "winSapi") {
+    const voices = localVoiceOptions(engine);
+    const first = voices[0]?.id ?? "";
+    return {
+      single: { voiceId: first },
+      multi: {
+        narrationVoiceId: first,
+        dialogueVoiceId: first,
+        dialogueMaleVoiceId: first,
+        dialogueFemaleVoiceId: first,
+      },
+    };
   }
   if (engine === "winSapi") {
     const voices = winSapiVoiceOptions();

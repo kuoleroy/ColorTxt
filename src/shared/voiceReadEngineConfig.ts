@@ -35,6 +35,14 @@ export type VoiceReadEngineConfig = {
   mimoOptimizeTextPreview?: boolean;
   /** VoiceClone 模型：本地参考音频路径（mp3/wav） */
   mimoReferenceAudioPath?: string;
+  /** VoiceStudio 本地服务地址；缺省 http://127.0.0.1:3900 */
+  voiceStudioBaseUrl?: string;
+  /** VoiceStudio 可执行文件路径；服务未在线时尝试自动拉起 */
+  voiceStudioAppPath?: string;
+  /** audio.cpp 引擎服务地址；缺省 http://127.0.0.1:18999 */
+  audiocppBaseUrl?: string;
+  /** audio.cpp 引擎配置文件路径；缺省 userData/audiocpp-tts.json */
+  audiocppConfigPath?: string;
 };
 
 export const defaultVoiceReadEngineConfig = (): VoiceReadEngineConfig => ({});
@@ -100,6 +108,10 @@ export function mergeVoiceReadEngineConfig(
     mimoVoiceDescription: normalizeOptionalString(src.mimoVoiceDescription),
     mimoOptimizeTextPreview: normalizeOptionalBoolean(src.mimoOptimizeTextPreview),
     mimoReferenceAudioPath: normalizeOptionalString(src.mimoReferenceAudioPath),
+    voiceStudioBaseUrl: normalizeOptionalString(src.voiceStudioBaseUrl),
+    voiceStudioAppPath: normalizeOptionalString(src.voiceStudioAppPath),
+    audiocppBaseUrl: normalizeOptionalString(src.audiocppBaseUrl),
+    audiocppConfigPath: normalizeOptionalString(src.audiocppConfigPath),
   };
 }
 
@@ -125,6 +137,10 @@ export function engineConfigFingerprint(
         : "opt0"
       : "",
     config.mimoReferenceAudioPath?.trim() ?? "",
+    config.voiceStudioBaseUrl?.trim() ?? "",
+    config.voiceStudioAppPath?.trim() ?? "",
+    config.audiocppBaseUrl?.trim() ?? "",
+    config.audiocppConfigPath?.trim() ?? "",
   ].join("\u0002");
 }
 

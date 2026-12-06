@@ -71,12 +71,10 @@ import {
   minimaxVoiceCatalogError,
 } from "../services/voiceRead/minimaxVoiceCatalog";
 import {
-  fetchWinSapiVoiceCatalog,
-  winSapiVoiceCatalog,
-  winSapiVoiceCatalogError,
-  winSapiVoiceCatalogFetched,
-  winSapiVoiceCatalogLoading,
-} from "../services/voiceRead/winSapiVoiceCatalog";
+  fetchLocalVoiceCatalog,
+  isLocalVoiceCatalogEngine,
+  localVoiceCatalogs,
+} from "../services/voiceRead/localVoiceCatalog";
 import { useSecretStorageHint } from "../composables/useSecretStorageHint";
 import type { ConnectionTestResult } from "../composables/useConnectionTest";
 import { appAlert } from "../services/appDialog";
@@ -255,20 +253,36 @@ const engineScrollItems: CustomSelectItem[] = engineOptions.map((o) => ({
   description: o.description,
 }));
 
-const showWinSapiHint = computed(() => draft.value.engine === "winSapi");
+const activeLocalCatalog = computed(() =>
+  isLocalVoiceCatalogEngine(draft.value.engine)
+    ? localVoiceCatalogs[draft.value.engine]
+    : null,
+);
+
+const showWinSapiHint = computed(() => activeLocalCatalog.value !== null);
 
 /** 说明后的 warning 后缀：不可用 / 无音色；加载中不显示 */
 const winSapiHintStatus = computed((): "unavailable" | "empty" | null => {
-  if (draft.value.engine !== "winSapi") return null;
-  if (winSapiVoiceCatalogLoading.value) return null;
-  if (winSapiVoiceCatalogError.value.trim()) return "unavailable";
-  if (
-    winSapiVoiceCatalogFetched.value &&
-    (winSapiVoiceCatalog.value?.length ?? 0) === 0
-  ) {
+  const entry = activeLocalCatalog.value;
+  if (!entry) return null;
+  if (entry.loading.value) return null;
+  if (entry.error.value.trim()) return "unavailable";
+  if (entry.fetched.value && (entry.voices.value?.length ?? 0) === 0) {
     return "empty";
   }
   return null;
+});
+
+/** 本地引擎的说明文案 */
+const localEngineHintText = computed(() => {
+  switch (draft.value.engine) {
+    case "voiceStudio":
+      return "通过本机 VoiceStudio 服务（默认 127.0.0.1:3900）合成，完全离线；音色在 VoiceStudio 里克隆后自动出现在下方。";
+    case "audiocpp":
+      return "通过本机 audio.cpp 服务（默认 127.0.0.1:18999）加载 GGUF 模型，完全离线；模型清单在 audiocpp-tts.json 里配置。";
+    default:
+      return "";
+  }
 });
 
 const engineDisplayLabel = computed(() => {
@@ -433,7 +447,19 @@ watch(
       void fetchMinimaxVoiceCatalog(draft.value.engineConfig, { force: true });
     }
     if (engine === "winSapi") {
-      void fetchWinSapiVoiceCatalog(draft.value.engineConfig, { force: true });
+      void fetchLocalVoiceCatalog("winSapi", draft.value.engineConfig, {
+        force: true,
+      });
+    }
+    if (engine === "voiceStudio") {
+      void fetchLocalVoiceCatalog("voiceStudio", draft.value.engineConfig, {
+        force: true,
+      });
+    }
+    if (engine === "audiocpp") {
+      void fetchLocalVoiceCatalog("audiocpp", draft.value.engineConfig, {
+        force: true,
+      });
     }
   },
   { immediate: true },
@@ -449,7 +475,8 @@ function voiceScrollItemsForEngine(): CustomSelectItem[] {
 
 const voiceScrollItems = computed(() => {
   // 显式依赖动态音色目录，避免分组列表不刷新
-  void winSapiVoiceCatalog.value;
+  const catalog = activeLocalCatalog.value;
+  void catalog?.voices.value;
   return voiceScrollItemsForEngine();
 });
 
@@ -525,8 +552,8 @@ watch(
     if (eng === prev) return;
     void (async () => {
       if (eng === "system") refreshSystemVoices();
-      if (eng === "winSapi") {
-        await fetchWinSapiVoiceCatalog(draft.value.engineConfig, {
+      if (isLocalVoiceCatalogEngine(eng)) {
+        await fetchLocalVoiceCatalog(eng, draft.value.engineConfig, {
           force: true,
         });
       }
@@ -996,13 +1023,17 @@ onUnmounted(() => {
       </div>
 
       <p v-if="showWinSapiHint" class="settingsHint">
-        通过 Windows SAPI5 调用本机音色，需安装适配器与语音包，如
-        <a
-          href="https://github.com/gexgd0419/NaturalVoiceSAPIAdapter"
-          target="_blank"
-          rel="noreferrer"
-          >NaturalVoiceSAPIAdapter</a
-        >。<span
+        <template v-if="draft.engine === 'winSapi'">
+          通过 Windows SAPI5 调用本机音色，需安装适配器与语音包，如
+          <a
+            href="https://github.com/gexgd0419/NaturalVoiceSAPIAdapter"
+            target="_blank"
+            rel="noreferrer"
+            >NaturalVoiceSAPIAdapter</a
+          >。
+        </template>
+        <template v-else>{{ localEngineHintText }}</template>
+        <span
           v-if="winSapiHintStatus === 'unavailable'"
           class="settingsHintWarn"
           >（当前不可用）</span
