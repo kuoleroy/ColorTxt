@@ -31,13 +31,17 @@ import type {
   VoiceReadVoiceOption,
 } from "@shared/voiceReadSynthesis";
 import type { VoiceReadTtsProvider } from "./types";
+import { joinWav, parseWav, splitText } from "./audioUtils";
 
 const ENGINE_ID = "audiocpp" as const;
 const DEFAULT_BASE_URL = "http://127.0.0.1:18999";
 const DEFAULT_PORT = 18999;
 const REQUEST_TIMEOUT_MS = 600_000;
 const STARTUP_TIMEOUT_MS = 180_000;
-const MAX_CHARS_PER_REQUEST = 200;
+/**
+ * 单次请求字数上限。彩读渲染层最大切段约 250 汉字，此处留余量避免二次切分。
+ */
+const MAX_CHARS_PER_REQUEST = 320;
 
 type AudiocppModel = {
   id: string;
@@ -299,82 +303,6 @@ async function ensureServer(
   );
 }
 
-type WavInfo = {
-  chunks: Buffer[];
-  audioFormat: number;
-  channels: number;
-  sampleRate: number;
-  bits: number;
-};
-
-function parseWav(buf: Buffer): WavInfo | null {
-  if (
-    buf.length < 44 ||
-    buf.toString("ascii", 0, 4) !== "RIFF" ||
-    buf.toString("ascii", 8, 12) !== "WAVE"
-  ) {
-    return null;
-  }
-  let off = 12;
-  const info: WavInfo = {
-    chunks: [],
-    audioFormat: 1,
-    channels: 0,
-    sampleRate: 0,
-    bits: 0,
-  };
-  while (off + 8 <= buf.length) {
-    const id = buf.toString("ascii", off, off + 4);
-    const size = buf.readUInt32LE(off + 4);
-    const start = off + 8;
-    if (id === "fmt ") {
-      info.audioFormat = buf.readUInt16LE(start);
-      info.channels = buf.readUInt16LE(start + 2);
-      info.sampleRate = buf.readUInt32LE(start + 4);
-      info.bits = buf.readUInt16LE(start + 14);
-    } else if (id === "data") {
-      info.chunks.push(buf.subarray(start, Math.min(start + size, buf.length)));
-    }
-    off = start + size + (size % 2);
-  }
-  if (!info.sampleRate || !info.channels) return null;
-  return info;
-}
-
-function joinWav(buffers: Buffer[]): Buffer {
-  if (buffers.length === 0) throw new Error("没有可拼接的音频");
-  if (buffers.length === 1) return buffers[0];
-  const infos = buffers.map(parseWav);
-  if (infos.some((i) => i === null)) return buffers[0];
-  const first = infos[0] as WavInfo;
-  const same = infos.every(
-    (i) =>
-      i !== null &&
-      i.sampleRate === first.sampleRate &&
-      i.channels === first.channels &&
-      i.bits === first.bits &&
-      i.audioFormat === first.audioFormat,
-  );
-  if (!same) return buffers[0];
-  const data = Buffer.concat((infos as WavInfo[]).flatMap((i) => i.chunks));
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0, "ascii");
-  header.writeUInt32LE(36 + data.length, 4);
-  header.write("WAVE", 8, "ascii");
-  header.write("fmt ", 12, "ascii");
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(first.audioFormat, 20);
-  header.writeUInt16LE(first.channels, 22);
-  header.writeUInt32LE(first.sampleRate, 24);
-  const blockAlign = first.channels * Math.max(1, Math.round(first.bits / 8));
-  header.writeUInt32LE(first.sampleRate * blockAlign, 28);
-  header.writeUInt16LE(blockAlign, 32);
-  header.writeUInt16LE(first.bits, 34);
-  header.write("data", 36, "ascii");
-  header.writeUInt32LE(data.length, 40);
-  return Buffer.concat([header, data]);
-}
-
 function wavSeconds(buf: Buffer): number {
   const info = parseWav(buf);
   if (!info) return 0;
@@ -384,34 +312,6 @@ function wavSeconds(buf: Buffer): number {
   return bps > 0 ? bytes / bps : 0;
 }
 
-function splitText(text: string, max: number): string[] {
-  const t = text.replace(/\s+/g, " ").trim();
-  if (!t) return [];
-  if (t.length <= max) return [t];
-  const parts: string[] = [];
-  let buf = "";
-  const segments = t.split(/(?<=[。！？!?；;…])/u);
-  for (const s of segments) {
-    if (!s) continue;
-    if ((buf + s).length <= max) {
-      buf += s;
-      continue;
-    }
-    if (buf) {
-      parts.push(buf);
-      buf = "";
-    }
-    if (s.length <= max) {
-      buf = s;
-      continue;
-    }
-    for (let i = 0; i < s.length; i += max) {
-      parts.push(s.slice(i, i + max));
-    }
-  }
-  if (buf) parts.push(buf);
-  return parts;
-}
 
 async function synthesizeOnce(
   cfg: AudiocppConfig,

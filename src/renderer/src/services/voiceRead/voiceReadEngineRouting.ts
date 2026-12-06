@@ -43,7 +43,15 @@ export function voiceReadRequiresSerialChunkFetch(
   );
 }
 
+/** 本地模型预取段数：播第一段时就绪后续段，消除「播完一段再等合成」的空档 */
+const LOCAL_TTS_FETCH_BUFFER = 3;
+
 export function voiceReadEdgeFetchBufferSize(settings: VoiceReadSettings): number {
+  // VoiceStudio / audio.cpp 内部已串行排队推理，客户端可以放心预取
+  if (settings.engine === "voiceStudio" || settings.engine === "audiocpp") {
+    return LOCAL_TTS_FETCH_BUFFER;
+  }
+  // Windows SAPI COM / PowerShell 桥不宜并行多段合成
   return voiceReadRequiresSerialChunkFetch(settings) ? 1 : 4;
 }
 
